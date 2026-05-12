@@ -1,0 +1,27 @@
+为什么docker：
+    Docker 可以：
+    - 限制文件系统
+    - 禁止网络
+    - 控制资源
+    - 防止破坏宿主机
+为什么要 container pool？
+    docker 冷启动慢，pool 可以复用 container，减少延迟
+Agent 怎么工作的？
+    任务 → planner → executor → tool → observation → reflector → 循环   
+怎么防止模型乱来？
+    • patch + diff
+    • 用户确认
+    • sandbox
+    • command guard
+
+设计并实现一个类 Copilot CLI 的 AI Coding Agent，
+支持多步任务规划、工具调用、代码语义检索与安全执行。
+构建完整 Agent Runtime：
+- 实现 Planner / Executor / Reflector 架构
+- 支持文件修改、命令执行与测试闭环
+- 引入 pgvector 实现代码语义检索
+重点设计安全沙箱系统：
+- 基于 Docker 构建隔离执行环境
+- 实现 container 生命周期管理与复用机制
+- 支持 streaming logs 与资源限制
+- 构建多层权限控制与审计机制

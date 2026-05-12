@@ -1,0 +1,193 @@
+# Coding Agent
+
+一个基于 Python 3.11、Typer、SQLAlchemy async、asyncpg 和 PostgreSQL 的 coding agent 项目骨架。
+
+## 目录结构
+
+```text
+.
+├── pyproject.toml
+├── README.md
+├── .gitignore
+└── src/
+    └── coding_agent/
+        ├── __init__.py
+        ├── __main__.py
+        ├── cli/
+        │   ├── __init__.py
+        │   ├── main.py
+        │   └── commands/
+        │       ├── __init__.py
+        │       ├── init.py
+        │       └── status.py
+        ├── core/
+        │   ├── __init__.py
+        │   ├── agent_loop.py
+        │   └── context_manager.py
+        ├── config/
+        │   ├── __init__.py
+        │   └── loader.py
+        ├── models/
+        │   ├── __init__.py
+        │   └── qwen.py
+        ├── indexer/
+        │   ├── __init__.py
+        │   ├── scanner.py
+        │   ├── chunker.py
+        │   ├── embedder.py
+        │   └── retriever.py
+        ├── sandbox/
+        │   ├── __init__.py
+        │   ├── command_guard.py
+        │   ├── fs_guard.py
+        │   └── rollback.py
+        ├── tools/
+        │   ├── __init__.py
+        │   ├── base.py
+        │   ├── file_tools.py
+        │   └── shell_tools.py
+        ├── utils/
+        │   ├── __init__.py
+        │   └── diff.py
+        └── storage/
+            ├── __init__.py
+            ├── db.py
+            └── models.py
+```
+
+运行 `agent init` 后会生成：
+
+```text
+.
+└── .agent/
+    └── config.toml
+```
+
+配置文件包含数据库和 Docker 执行环境：
+
+```toml
+[docker]
+enabled = false
+image = "python:3.11"
+network = "none"
+
+[docker.network_policy]
+allow_temporary_network = true
+temporary_network = "bridge"
+```
+
+默认情况下 Docker 关闭，Docker 网络为 `none`。agent 需要执行 shell 命令时，会先请求用户为本次命令临时启用 Docker；如果命令看起来需要联网，例如 `pip install`、`npm install`、`curl`、`wget` 或包含 URL，还会再次请求用户为本次命令临时使用 `bridge` 网络。用户拒绝则不执行。命令执行仍会经过 `CommandGuard` 风险分类，高风险命令默认还会再次要求用户确认。
+
+## 快速开始
+
+```bash
+python -m pip install -e .
+```
+
+如果 Windows PowerShell 提示找不到 `agent`，说明 Python 用户脚本目录不在 `PATH` 中。可以先直接使用模块入口：
+
+```powershell
+python -m coding_agent init
+python -m coding_agent status
+```
+
+或把用户脚本目录加入当前 PowerShell 会话：
+
+```powershell
+$env:Path += ";$env:APPDATA\Python\Python314\Scripts"
+```
+
+准备 PostgreSQL 数据库，并提供 asyncpg 驱动格式的 SQLAlchemy URL：
+
+```bash
+# macOS/Linux
+export AGENT_DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/coding_agent"
+
+# Windows PowerShell
+$env:AGENT_DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/coding_agent"
+```
+
+初始化 workspace：
+
+```bash
+agent init
+```
+
+查看状态：
+
+```bash
+agent status
+```
+
+启动对话式 coding agent：
+
+```bash
+agent chat --mode write
+```
+
+只读对话模式：
+
+```bash
+agent chat --mode readonly
+```
+
+对话内置命令：
+
+```text
+/exit
+/clear
+/history
+/mode readonly
+/mode write
+```
+
+也可以显式传入数据库地址：
+
+```bash
+agent init --database-url "postgresql+asyncpg://postgres:postgres@localhost:5432/coding_agent"
+```
+
+## 关键设计点
+
+- CLI 使用 Typer 暴露 `agent init` 和 `agent status`，命令内部通过 `asyncio.run()` 调用异步实现。
+- 对话入口使用 `agent chat`，在进程内维护多轮历史，并把最近对话压缩后注入每次 agent run。
+- 配置由 pydantic v2 模型校验，`.agent/config.toml` 只负责持久化，业务代码始终使用强类型配置对象。
+- 数据库层使用 SQLAlchemy 2.x async engine 和 async sessionmaker，驱动 URL 强制要求 `postgresql+asyncpg://`。
+- 文件工具统一经过 `FilesystemGuard`，只允许访问 workspace 内路径，并支持 `.env`、私钥等 deny patterns。
+- Shell 工具通过 `CommandGuard` 限制 cwd/path 在 workspace 内，禁止 `sudo`/提权命令、远程脚本管道执行、破坏性 git 清理、宽范围递归删除等危险命令。若 `[docker].enabled = false`，会请求用户为本次命令临时启用 Docker；网络默认仍为 `none`，只有命令疑似需要联网且用户确认后，才为本次容器改用 `bridge`。workspace 默认以只读方式挂载，疑似修改 workspace 的命令必须单独确认读写挂载。
+- 只读 agent 使用 Qwen-Max tool calling，只注册 `read_file` 和 `search_files`，并通过 `ContextManager` 控制上下文长度。
+- 代码索引系统扫描 workspace 文件，按 Python 函数/类分块，生成 embedding 后写入 PostgreSQL + pgvector，并提供 `retrieve(query)` 语义检索。
+- Patch 系统使用 before/after snapshot 生成 unified diff，彩色展示并确认后按 diff 应用，支持反向 patch rollback。
+- `agent init` 会创建 `.agent/`、写入配置、检查数据库连接、创建基础表，并登记当前 workspace。
+- `agent status` 会读取配置、检查数据库连接，并输出 workspace、配置文件、数据库状态等信息。
+
+## 代码索引
+
+PostgreSQL 需要启用 pgvector 扩展，索引器会自动执行：
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+```
+
+示例：
+
+```python
+import asyncio
+
+from coding_agent.indexer import CodeIndexer, retrieve
+
+
+async def main() -> None:
+    indexer = CodeIndexer.from_workspace(".")
+    try:
+        stats = await indexer.index_workspace()
+        print(stats)
+    finally:
+        await indexer.close()
+
+    result = await retrieve("哪里定义了文件搜索工具？", workspace_root=".")
+    print(result["matches"])
+
+
+asyncio.run(main())
+```

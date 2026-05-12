@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "coding-agent"
+version = "0.1.0"
+description = "A minimal async Python coding agent skeleton."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "asyncpg>=0.29,<1.0",
+    "pydantic>=2.7,<3.0",
+    "rich>=13.7,<15.0",
+    "SQLAlchemy[asyncio]>=2.0,<3.0",
+    "typer>=0.12,<1.0",
+]
+
+[project.scripts]
+agent = "coding_agent.cli.main:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/coding_agent"]
