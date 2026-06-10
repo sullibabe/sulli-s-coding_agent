@@ -163,6 +163,7 @@ def _print_plan(plan) -> None:
     console.print(f"Type: {plan.project_type}")
     console.print(f"Repo dir: {plan.repo_dir}")
     console.print(f"Plan: {plan.plan_path()}")
+    console.print(f"Env file: {plan.env_local_path()}")
     console.print(f"Docker image: {plan.docker_image}")
     if plan.package_files:
         console.print(f"Package files: {', '.join(plan.package_files)}")
@@ -180,6 +181,18 @@ def _print_plan(plan) -> None:
             console.print(f"Port: localhost:{plan.host_port} -> container:{plan.container_port}")
     if plan.required_env:
         console.print(f"Required env: {', '.join(plan.required_env)}")
+    if plan.sensitive_env:
+        console.print(f"Sensitive env left blank: {', '.join(plan.sensitive_env)}")
+    if plan.env_values:
+        console.print("Generated env:")
+        for key, value in sorted(plan.env_values.items()):
+            console.print(f"- {key}={value}")
+    if plan.dependency_services:
+        console.print("Dependency services:")
+        for service in plan.dependency_services:
+            console.print(f"- {service.type}: {service.image} as {service.container_name}")
+        if plan.docker_network:
+            console.print(f"Docker network: {plan.docker_network}")
     for warning in plan.warnings:
         console.print(f"[yellow]Warning:[/yellow] {warning}")
 

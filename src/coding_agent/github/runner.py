@@ -15,10 +15,12 @@ from rich.prompt import Confirm
 from ..config.loader import AgentConfig, ConfigError, GitHubConfig, load_config
 from ..sandbox.docker_runner import DockerRunner, DockerRunnerError, DockerRunResult
 from .detector import detect_project
+from .env_config import enrich_plan_env, load_env_file, write_env_files
 from .log_analyzer import analyze_log, write_analysis
 from .ports import PortAllocationError, allocate_host_port
 from .repo_url import GitHubRepoRef, GitHubUrlError, parse_github_url
 from .run_plan import ProjectRunPlan
+from .services import DependencyServiceError, enrich_plan_services, start_dependency_services
 
 
 class GitHubRunnerError(RuntimeError):
@@ -78,6 +80,8 @@ class GitHubProjectRunner:
 
         clone_result = self._clone(repo, force=force, confirm=confirm)
         plan = detect_project(repo, clone_result.project_dir, clone_result.repo_dir)
+        plan = enrich_plan_env(plan)
+        plan = enrich_plan_services(plan)
         self._write_plan(plan)
         return plan
 
@@ -169,6 +173,11 @@ class GitHubProjectRunner:
             if not Confirm.ask("Start this project in Docker?", default=False):
                 raise GitHubRunnerError("project start declined by user")
 
+        try:
+            start_dependency_services(plan, console=self.console, confirm=bool(plan.dependency_services))
+        except DependencyServiceError as exc:
+            raise GitHubRunnerError(f"dependency service start failed: {exc}") from exc
+        self._write_plan(plan)
         return self._start_container(plan)
 
     def run(
@@ -277,7 +286,7 @@ class GitHubProjectRunner:
                         image=plan.docker_image,
                         command=command,
                         timeout_seconds=timeout_seconds,
-                        env=_dependency_cache_env(),
+                        env={**_dependency_cache_env(), **_runtime_env(plan)},
                         read_only=False,
                     )
                 except DockerRunnerError as exc:
@@ -301,7 +310,7 @@ class GitHubProjectRunner:
             "--name",
             container_name,
             "--network",
-            "bridge",
+            plan.docker_network or "bridge",
             "--user",
             "1000:1000",
             "--workdir",
@@ -320,9 +329,16 @@ class GitHubProjectRunner:
             "MAVEN_CONFIG=/tmp/.m2",
             "--env",
             "GRADLE_USER_HOME=/tmp/gradle",
-            "--mount",
-            f"type=bind,source={plan.repo_dir},target=/app,rw",
         ]
+        for key, value in sorted(_runtime_env(plan).items()):
+            docker_command.extend(["--env", f"{key}={value}"])
+
+        docker_command.extend(
+            [
+                "--mount",
+                f"type=bind,source={plan.repo_dir},target=/app,rw",
+            ]
+        )
 
         if plan.host_port and plan.container_port:
             docker_command.extend(["-p", f"{plan.host_port}:{plan.container_port}"])
@@ -361,12 +377,21 @@ class GitHubProjectRunner:
     def _write_plan(self, plan: ProjectRunPlan) -> None:
         plan.project_dir.mkdir(parents=True, exist_ok=True)
         plan.logs_dir().mkdir(parents=True, exist_ok=True)
+        write_env_files(plan)
         plan.plan_path().write_text(plan.model_dump_json(indent=2), encoding="utf-8")
         plan.env_report_path().write_text(
             json.dumps(
                 {
                     "required_env": plan.required_env,
-                    "note": "Sensitive values are not generated automatically. Fill them manually if required.",
+                    "generated_env": plan.env_values,
+                    "sensitive_env": plan.sensitive_env,
+                    "env_file": str(plan.env_local_path()),
+                    "dependency_services": [service.model_dump(mode="json") for service in plan.dependency_services],
+                    "docker_network": plan.docker_network,
+                    "note": (
+                        "Sensitive values are not generated automatically. "
+                        "Edit env.local manually if required."
+                    ),
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -484,10 +509,19 @@ class GitHubProjectRunner:
         self.console.print(f"Image: {plan.docker_image}")
         self.console.print(f"Command: {plan.start_command}")
         self.console.print(f"Repo mount: {plan.repo_dir} -> /app (read-write)")
+        self.console.print(f"Env file: {plan.env_local_path()}")
+        if plan.docker_network:
+            self.console.print(f"Docker network: {plan.docker_network}")
         if plan.host_port and plan.container_port:
             self.console.print(f"Port: localhost:{plan.host_port} -> container:{plan.container_port}")
+        if plan.dependency_services:
+            self.console.print("Dependency services:")
+            for service in plan.dependency_services:
+                self.console.print(f"- {service.type}: {service.image} as {service.container_name}")
         if plan.required_env:
             self.console.print(f"Required env from examples: {', '.join(plan.required_env)}")
+        if plan.sensitive_env:
+            self.console.print(f"Sensitive env left blank: {', '.join(plan.sensitive_env)}")
 
     def _print_command_summary(self, plan: ProjectRunPlan, title: str, commands: list[str]) -> None:
         self.console.print(f"[bold]{title}[/bold]")
@@ -545,3 +579,9 @@ def _dependency_cache_env() -> dict[str, str]:
         "MAVEN_CONFIG": "/tmp/.m2",
         "GRADLE_USER_HOME": "/tmp/gradle",
     }
+
+
+def _runtime_env(plan: ProjectRunPlan) -> dict[str, str]:
+    env = dict(plan.env_values)
+    env.update(load_env_file(plan.env_file or plan.env_local_path()))
+    return {key: value for key, value in env.items() if value != ""}
