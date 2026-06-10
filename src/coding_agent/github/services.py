@@ -189,6 +189,9 @@ def _set_if_relevant(plan: ProjectRunPlan, key: str, value: str) -> None:
     }
     if key.upper() in upper_required or key in service_keys:
         plan.env_values.setdefault(key, value)
+        plan.sensitive_env = [
+            item for item in plan.sensitive_env if item.upper() != key.upper()
+        ]
 
 
 def _network_name(project_key: str) -> str:
