@@ -6,6 +6,20 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 ProjectType = Literal["python", "node", "java", "unknown"]
+DependencyServiceType = Literal["redis", "postgres", "mysql"]
+
+
+class DependencyServicePlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: DependencyServiceType
+    name: str
+    image: str
+    container_name: str
+    internal_host: str
+    internal_port: int
+    env: dict[str, str] = Field(default_factory=dict)
+    health_hint: str = ""
 
 
 class ProjectRunPlan(BaseModel):
@@ -26,6 +40,11 @@ class ProjectRunPlan(BaseModel):
     readme_excerpt: str = ""
     package_files: list[str] = Field(default_factory=list)
     required_env: list[str] = Field(default_factory=list)
+    sensitive_env: list[str] = Field(default_factory=list)
+    env_values: dict[str, str] = Field(default_factory=dict)
+    env_file: Path | None = None
+    dependency_services: list[DependencyServicePlan] = Field(default_factory=list)
+    docker_network: str | None = None
     warnings: list[str] = Field(default_factory=list)
 
     @property
@@ -41,6 +60,9 @@ class ProjectRunPlan(BaseModel):
 
     def env_report_path(self) -> Path:
         return self.project_dir / "env_report.json"
+
+    def env_local_path(self) -> Path:
+        return self.project_dir / "env.local"
 
     def logs_dir(self) -> Path:
         return self.project_dir / "logs"
