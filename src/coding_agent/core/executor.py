@@ -9,6 +9,10 @@ from typing import Any, Literal
 
 from rich.console import Console
 
+from ..github import GitHubProjectRunner
+from ..github.runner import GitHubRunnerError
+from ..sandbox.line_guard import LineGuardError, validate_line_anchors
+from ..sandbox.patch_workspace import PatchValidationError, PatchWorkspaceVerifier
 from ..tools.file_tools import list_files, read_file, search_files
 from ..tools.shell_tools import ConfirmationPolicy, run_command
 from ..utils.diff import PatchDeclinedError, apply_patch_set, create_patch_set, rollback_patch
@@ -87,6 +91,22 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "github_prepare",
+            "description": "Clone a public GitHub repository and generate a structured Docker run plan without installing or starting it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "force": {"type": "boolean", "default": False},
+                },
+                "required": ["url"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "apply_patch",
             "description": "Modify files by generating and applying a confirmed unified diff from before/after snapshots. This is the only write tool.",
             "parameters": {
@@ -102,12 +122,42 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "type": ["string", "null"],
                                     "description": "Full desired file content, or null to delete the file.",
                                 },
+                                "anchors": {
+                                    "type": "array",
+                                    "description": "Optional LINE#ID anchors from read_file that must still match before applying.",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "path": {"type": "string"},
+                                            "line_no": {"type": "integer"},
+                                            "line_id": {"type": "string"},
+                                            "expected": {"type": "string"},
+                                        },
+                                        "required": ["path", "line_no", "line_id"],
+                                        "additionalProperties": True,
+                                    },
+                                },
                             },
                             "required": ["path", "content"],
                             "additionalProperties": False,
                         },
                     },
                     "require_confirmation": {"type": "boolean", "default": True},
+                    "validate_in_temp_workspace": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Apply the patch to a copied workspace first, run Docker validation, then apply to the real workspace.",
+                    },
+                    "validation_commands": {
+                        "type": "array",
+                        "description": "Optional compile/test commands to run in Docker against the temporary workspace.",
+                        "items": {"type": "string"},
+                    },
+                    "validation_timeout_seconds": {
+                        "type": "number",
+                        "default": 120,
+                        "description": "Timeout for each Docker validation command.",
+                    },
                 },
                 "required": ["changes"],
                 "additionalProperties": False,
@@ -151,13 +201,20 @@ class ToolExecutor:
     max_file_bytes: int = 500_000
     console: Console | None = None
     patch_transactions: dict[str, Any] = field(default_factory=dict)
+    active_tool_names: set[str] | None = None
 
     @property
     def tool_schemas(self) -> list[dict[str, Any]]:
         disabled: set[str] = set()
         if self.mode == "readonly":
             disabled.update({"run_command", "apply_patch", "rollback_patch"})
-        return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] not in disabled]
+        schemas = [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] not in disabled]
+        if self.active_tool_names is not None:
+            schemas = [schema for schema in schemas if schema["function"]["name"] in self.active_tool_names]
+        return schemas
+
+    def set_active_tools(self, tool_names: tuple[str, ...] | None) -> None:
+        self.active_tool_names = None if tool_names is None else set(tool_names)
 
     async def execute(self, name: str, arguments: dict[str, Any], *, max_retries: int = 1) -> ToolExecution:
         attempts = 0
@@ -187,6 +244,9 @@ class ToolExecutor:
         )
 
     def _execute_once(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        if self.active_tool_names is not None and name not in self.active_tool_names:
+            return self._error(name, "tool_not_allowed", f"tool is not enabled for this intent: {name}")
+
         if name == "list_files":
             return dict(
                 list_files(
@@ -228,6 +288,29 @@ class ToolExecutor:
                 )
             )
 
+        if name == "github_prepare":
+            if self.mode == "readonly":
+                return self._error(name, "tool_not_allowed", "github_prepare is disabled in readonly mode")
+            url = arguments.get("url")
+            if not isinstance(url, str) or not url:
+                return self._error(name, "invalid_arguments", "github_prepare requires url")
+            try:
+                plan = GitHubProjectRunner(self.workspace_root, console=self.console).prepare(
+                    url,
+                    force=bool(arguments.get("force", False)),
+                    confirm=False,
+                )
+            except GitHubRunnerError as exc:
+                return self._error(name, "github_prepare_failed", str(exc))
+            except Exception as exc:
+                return self._error(name, "github_prepare_failed", str(exc))
+            return {
+                "ok": True,
+                "tool": name,
+                "status": "ok",
+                "data": _project_run_plan_data(plan),
+            }
+
         if name == "apply_patch":
             if self.mode == "readonly":
                 return self._error(name, "tool_not_allowed", "apply_patch is disabled in readonly mode")
@@ -236,6 +319,7 @@ class ToolExecutor:
                 return self._error(name, "invalid_arguments", "apply_patch requires changes list")
 
             mapping: dict[str, str | None] = {}
+            line_anchors: list[dict[str, object]] = []
             for item in changes:
                 if not isinstance(item, dict) or not isinstance(item.get("path"), str):
                     return self._error(name, "invalid_arguments", "each change requires path")
@@ -243,16 +327,53 @@ class ToolExecutor:
                 if content is not None and not isinstance(content, str):
                     return self._error(name, "invalid_arguments", "content must be string or null")
                 mapping[item["path"]] = content
+                anchors = item.get("anchors") or []
+                if not isinstance(anchors, list):
+                    return self._error(name, "invalid_arguments", "anchors must be an array")
+                for anchor in anchors:
+                    if not isinstance(anchor, dict):
+                        return self._error(name, "invalid_arguments", "each anchor must be an object")
+                    if "path" not in anchor:
+                        anchor = {**anchor, "path": item["path"]}
+                    line_anchors.append(anchor)
 
             try:
+                if line_anchors:
+                    validate_line_anchors(line_anchors, workspace_root=self.workspace_root)
                 patch_set = create_patch_set(mapping, workspace_root=self.workspace_root)
-                transaction = apply_patch_set(
-                    patch_set,
-                    require_confirmation=bool(arguments.get("require_confirmation", self.patch_confirmation)),
-                    console=self.console,
-                )
+                validation_data: dict[str, object] | None = None
+                if bool(arguments.get("validate_in_temp_workspace", True)):
+                    raw_commands = arguments.get("validation_commands")
+                    if raw_commands is not None and not isinstance(raw_commands, list):
+                        return self._error(name, "invalid_arguments", "validation_commands must be an array")
+                    validation_commands = (
+                        [str(command) for command in raw_commands if str(command).strip()]
+                        if isinstance(raw_commands, list)
+                        else None
+                    )
+                    verified = PatchWorkspaceVerifier(
+                        self.workspace_root,
+                        console=self.console,
+                    ).validate_then_apply(
+                        patch_set,
+                        validation_commands=validation_commands,
+                        validation_timeout_seconds=float(arguments.get("validation_timeout_seconds", 120)),
+                        require_confirmation=bool(arguments.get("require_confirmation", self.patch_confirmation)),
+                    )
+                    transaction = verified.transaction
+                    validation_data = verified.validation.as_dict()
+                else:
+                    transaction = apply_patch_set(
+                        patch_set,
+                        require_confirmation=bool(arguments.get("require_confirmation", self.patch_confirmation)),
+                        console=self.console,
+                    )
             except PatchDeclinedError as exc:
                 return self._error(name, "user_declined", str(exc))
+            except LineGuardError as exc:
+                return self._error(name, "line_anchor_mismatch", str(exc))
+            except PatchValidationError as exc:
+                return self._error(name, "patch_validation_failed", str(exc))
             except Exception as exc:
                 return self._error(name, "patch_failed", str(exc))
 
@@ -266,6 +387,8 @@ class ToolExecutor:
                     "patch_id": patch_set.id,
                     "paths": patch_set.paths(),
                     "diff": patch_set.unified_diff(),
+                    "line_anchors_checked": len(line_anchors),
+                    "preflight_validation": validation_data,
                 },
             }
 
@@ -325,3 +448,24 @@ def parse_tool_arguments(raw_arguments: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("tool arguments must be a JSON object")
     return value
+
+
+def _project_run_plan_data(plan: Any) -> dict[str, Any]:
+    return {
+        "project_key": plan.project_key,
+        "full_name": plan.full_name,
+        "project_type": plan.project_type,
+        "repo_dir": str(plan.repo_dir),
+        "plan_path": str(plan.plan_path()),
+        "env_file": str(plan.env_local_path()),
+        "docker_image": plan.docker_image,
+        "install_commands": list(plan.install_commands),
+        "build_commands": list(plan.build_commands),
+        "start_command": plan.start_command,
+        "host_port": plan.host_port,
+        "container_port": plan.container_port,
+        "required_env": list(plan.required_env),
+        "sensitive_env": list(plan.sensitive_env),
+        "dependency_services": [service.model_dump(mode="json") for service in plan.dependency_services],
+        "warnings": list(plan.warnings),
+    }

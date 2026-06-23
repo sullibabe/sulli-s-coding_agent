@@ -1,0 +1,340 @@
+{
+  "run_id": "20260622T091103Z-ab0134c4",
+  "created_at": "2026-06-22T09:19:43.446210+00:00",
+  "source_workspace": "D:\\agentstudy\\sulli's coding-agent",
+  "tasks_path": "D:\\agentstudy\\sulli's coding-agent\\benchmarks\\validation_github_startup.jsonl",
+  "seed": 20260618,
+  "shuffle": false,
+  "in_place": false,
+  "keep_workspaces": false,
+  "summary": {
+    "total_tasks": 8,
+    "passed_tasks": 5,
+    "failed_tasks": 3,
+    "task_success_rate": 0.625,
+    "patch_success_rate": 0.0,
+    "test_pass_rate": 0.0,
+    "avg_tool_calls": 6.75,
+    "agent_completed_rate": 1.0,
+    "category_success_rate": {
+      "github_startup": 0.625
+    },
+    "category_avg_tool_calls": {
+      "github_startup": 6.75
+    },
+    "difficulty_success_rate": {
+      "easy": 1.0,
+      "hard": 0.3333,
+      "medium": 0.75
+    },
+    "difficulty_avg_tool_calls": {
+      "easy": 7,
+      "hard": 6.6667,
+      "medium": 6.75
+    }
+  },
+  "results": [
+    {
+      "task_id": "github_prepare_flask_medium",
+      "category": "github_startup",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_flask_medium\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "read_file",
+        "list_files",
+        "read_file",
+        "list_files"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_fastapi_hard",
+      "category": "github_startup",
+      "difficulty": "hard",
+      "ok": false,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_fastapi_hard\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": false,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "run_command",
+        "github_prepare",
+        "run_command",
+        "list_files",
+        "run_command",
+        "run_command",
+        "list_files"
+      ],
+      "tool_call_count": 8,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_express_medium",
+      "category": "github_startup",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_express_medium\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "read_file",
+        "read_file",
+        "list_files"
+      ],
+      "tool_call_count": 4,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_hapi_hard",
+      "category": "github_startup",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_hapi_hard\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 3,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_spring_petclinic_hard",
+      "category": "github_startup",
+      "difficulty": "hard",
+      "ok": false,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_spring_petclinic_hard\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": false,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "read_file",
+        "run_command",
+        "run_command",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 9,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_junit5_medium",
+      "category": "github_startup",
+      "difficulty": "medium",
+      "ok": false,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_junit5_medium\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": false,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "run_command",
+        "github_prepare",
+        "list_files",
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 9,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_tornado_medium",
+      "category": "github_startup",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_tornado_medium\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "read_file",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "list_files",
+        "list_files",
+        "read_file"
+      ],
+      "tool_call_count": 9,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "github_prepare_requests_easy",
+      "category": "github_startup",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260622T091103Z-ab0134c4\\github_prepare_requests_easy\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "github_prepare",
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 7,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    }
+  ]
+}

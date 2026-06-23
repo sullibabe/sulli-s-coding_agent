@@ -68,6 +68,47 @@ class DockerConfig(BaseModel):
         return value
 
 
+class GitHubConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    projects_dir: Path = Path(".agent/projects")
+    clone_depth: int = Field(default=1, ge=1)
+    allow_private: bool = False
+    require_clone_confirm: bool = True
+    require_install_confirm: bool = True
+    require_start_confirm: bool = True
+
+    @field_validator("projects_dir", mode="before")
+    @classmethod
+    def normalize_projects_dir(cls, value: str | Path) -> Path:
+        return Path(value)
+
+
+class MCPServerConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    command: str = ""
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    startup_timeout_seconds: float = Field(default=5.0, ge=0.1)
+
+    @field_validator("command")
+    @classmethod
+    def validate_command(cls, value: str) -> str:
+        value = value.strip()
+        if value and any(char in value for char in ("|", "&", ";", ">", "<")):
+            raise ValueError("mcp server command must be an executable path/name, not a shell command")
+        return value
+
+
+class MCPConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    servers: dict[str, MCPServerConfig] = Field(default_factory=dict)
+
+
 class WorkspaceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -87,6 +128,8 @@ class AgentConfig(BaseModel):
     workspace: WorkspaceConfig
     database: DatabaseConfig
     docker: DockerConfig = Field(default_factory=DockerConfig)
+    github: GitHubConfig = Field(default_factory=GitHubConfig)
+    mcp: MCPConfig = Field(default_factory=MCPConfig)
 
     @classmethod
     def default(cls, workspace_root: Path, database_url: str | None = None) -> "AgentConfig":
@@ -94,6 +137,8 @@ class AgentConfig(BaseModel):
             workspace=WorkspaceConfig(root=workspace_root),
             database=DatabaseConfig(url=database_url or environment_database_url()),
             docker=DockerConfig(),
+            github=GitHubConfig(),
+            mcp=MCPConfig(),
         )
 
 
@@ -142,31 +187,61 @@ def render_toml(config: AgentConfig) -> str:
     workspace = payload["workspace"]
     database = payload["database"]
     docker = payload["docker"]
+    github = payload["github"]
+    mcp = payload["mcp"]
 
-    return "\n".join(
-        [
-            "[workspace]",
-            f'name = "{_toml_escape(workspace["name"])}"',
-            f'root = "{_toml_escape(workspace["root"])}"',
-            f'created_at = "{_toml_escape(workspace["created_at"])}"',
-            "",
-            "[database]",
-            f'url = "{_toml_escape(database["url"])}"',
-            f"echo = {_toml_bool(database['echo'])}",
-            f"pool_size = {database['pool_size']}",
-            f"max_overflow = {database['max_overflow']}",
-            "",
-            "[docker]",
-            f"enabled = {_toml_bool(docker['enabled'])}",
-            f'image = "{_toml_escape(docker["image"])}"',
-            f'network = "{_toml_escape(docker["network"])}"',
-            "",
-            "[docker.network_policy]",
-            f"allow_temporary_network = {_toml_bool(docker['network_policy']['allow_temporary_network'])}",
-            f'temporary_network = "{_toml_escape(docker["network_policy"]["temporary_network"])}"',
-            "",
-        ]
-    )
+    lines = [
+        "[workspace]",
+        f'name = "{_toml_escape(workspace["name"])}"',
+        f'root = "{_toml_escape(workspace["root"])}"',
+        f'created_at = "{_toml_escape(workspace["created_at"])}"',
+        "",
+        "[database]",
+        f'url = "{_toml_escape(database["url"])}"',
+        f"echo = {_toml_bool(database['echo'])}",
+        f"pool_size = {database['pool_size']}",
+        f"max_overflow = {database['max_overflow']}",
+        "",
+        "[docker]",
+        f"enabled = {_toml_bool(docker['enabled'])}",
+        f'image = "{_toml_escape(docker["image"])}"',
+        f'network = "{_toml_escape(docker["network"])}"',
+        "",
+        "[docker.network_policy]",
+        f"allow_temporary_network = {_toml_bool(docker['network_policy']['allow_temporary_network'])}",
+        f'temporary_network = "{_toml_escape(docker["network_policy"]["temporary_network"])}"',
+        "",
+        "[github]",
+        f'projects_dir = "{_toml_escape(github["projects_dir"])}"',
+        f"clone_depth = {github['clone_depth']}",
+        f"allow_private = {_toml_bool(github['allow_private'])}",
+        f"require_clone_confirm = {_toml_bool(github['require_clone_confirm'])}",
+        f"require_install_confirm = {_toml_bool(github['require_install_confirm'])}",
+        f"require_start_confirm = {_toml_bool(github['require_start_confirm'])}",
+        "",
+        "[mcp]",
+        f"enabled = {_toml_bool(mcp['enabled'])}",
+        "",
+    ]
+
+    for name, server in sorted(mcp["servers"].items()):
+        lines.extend(
+            [
+                f"[mcp.servers.{_toml_key(name)}]",
+                f"enabled = {_toml_bool(server['enabled'])}",
+                f'command = "{_toml_escape(server["command"])}"',
+                f"args = {_toml_list(server['args'])}",
+                f"startup_timeout_seconds = {server['startup_timeout_seconds']}",
+                "",
+            ]
+        )
+        if server["env"]:
+            lines.append(f"[mcp.servers.{_toml_key(name)}.env]")
+            for key, value in sorted(server["env"].items()):
+                lines.append(f'{_toml_key(key)} = "{_toml_escape(value)}"')
+            lines.append("")
+
+    return "\n".join(lines)
 
 
 def _toml_bool(value: Any) -> str:
@@ -175,3 +250,13 @@ def _toml_bool(value: Any) -> str:
 
 def _toml_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _toml_list(values: list[str]) -> str:
+    return "[" + ", ".join(f'"{_toml_escape(str(value))}"' for value in values) + "]"
+
+
+def _toml_key(value: str) -> str:
+    if value.replace("_", "").replace("-", "").isalnum():
+        return value
+    return f'"{_toml_escape(value)}"'

@@ -234,6 +234,7 @@ def apply_patch_set(
     patch_set: PatchSet,
     *,
     require_confirmation: bool = True,
+    show_diff: bool = True,
     console: Console | None = None,
     deny_patterns: tuple[str, ...] = DEFAULT_DENY_PATTERNS,
     encoding: str = "utf-8",
@@ -247,7 +248,8 @@ def apply_patch_set(
             after=patch_set.after,
         )
 
-    print_colored_diff(patch_set.unified_diff(), console=active_console)
+    if show_diff:
+        print_colored_diff(patch_set.unified_diff(), console=active_console)
     if require_confirmation and not confirm_patch():
         raise PatchDeclinedError("patch application declined by user")
 

@@ -10,10 +10,13 @@ from typing import Any, Callable, Literal
 from rich.console import Console
 
 from ..models.qwen import QwenClient
+from .completion_loop import CompletionPolicy, RalphCompletionLoop
 from .context_manager import ChatMessage, ContextManager
 from .executor import ToolExecutor, ToolMode, parse_tool_arguments
+from .mcp_manager import MCPOnDemandManager, MCPSession
 from .planner import Plan, Planner
 from .reflector import Reflection, Reflector
+from .tool_router import ToolProfile
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,8 @@ class AgentRunRequest:
     user_request: str
     workspace_root: Path
     mode: ToolMode = "write"
+    tool_profile: ToolProfile | None = None
+    completion_policy: CompletionPolicy | None = None
     max_steps: int = 12
     max_tool_retries: int = 1
     max_model_retries: int = 2
@@ -65,6 +70,7 @@ class CodingAgent:
         max_steps: int = 12,
         max_tool_retries: int = 1,
         max_model_retries: int = 2,
+        completion_policy: CompletionPolicy | None = None,
         console: Console | None = None,
         log_sink: Callable[[AgentEvent], None] | None = None,
     ) -> None:
@@ -75,6 +81,7 @@ class CodingAgent:
         self.max_steps = max_steps
         self.max_tool_retries = max_tool_retries
         self.max_model_retries = max_model_retries
+        self.completion_loop = RalphCompletionLoop(completion_policy)
         self.console = console
         self.log_sink = log_sink
         self.planner = Planner(self.qwen)
@@ -83,14 +90,26 @@ class CodingAgent:
             mode=self.mode,
             console=self.console,
         )
+        self.mcp_manager = MCPOnDemandManager(
+            self.workspace_root,
+            console=self.console,
+        )
         self.reflector = Reflector(self.qwen, self.context_manager)
         self._events: list[AgentEvent] = []
 
-    async def run(self, user_request: str) -> dict[str, Any]:
+    async def run(
+        self,
+        user_request: str,
+        *,
+        tool_profile: ToolProfile | None = None,
+        completion_policy: CompletionPolicy | None = None,
+    ) -> dict[str, Any]:
         request = AgentRunRequest(
             user_request=user_request,
             workspace_root=self.workspace_root,
             mode=self.mode,
+            tool_profile=tool_profile,
+            completion_policy=completion_policy,
             max_steps=self.max_steps,
             max_tool_retries=self.max_tool_retries,
             max_model_retries=self.max_model_retries,
@@ -98,8 +117,25 @@ class CodingAgent:
         return await self._run_request(request)
 
     async def _run_request(self, request: AgentRunRequest) -> dict[str, Any]:
+        with self.mcp_manager.profile_session(request.tool_profile) as mcp_session:
+            return await self._run_request_with_mcp(request, mcp_session)
+
+    async def _run_request_with_mcp(self, request: AgentRunRequest, mcp_session: MCPSession) -> dict[str, Any]:
         self._events = []
-        self._log(0, "agent_start", {"workspace": str(request.workspace_root), "mode": request.mode})
+        if request.completion_policy is not None:
+            self.completion_loop = RalphCompletionLoop(request.completion_policy)
+        self.executor.set_active_tools(request.tool_profile.tools if request.tool_profile else None)
+        self._log(
+            0,
+            "agent_start",
+            {
+                "workspace": str(request.workspace_root),
+                "mode": request.mode,
+                "tool_profile": request.tool_profile.as_dict() if request.tool_profile else None,
+                "mcp_session": mcp_session.as_dict(),
+                "completion_policy": self.completion_loop.policy.as_dict(),
+            },
+        )
 
         plan = await self._generate_plan_with_retry(request)
         self._log(0, "plan_generated", plan.as_dict())
@@ -116,6 +152,7 @@ class CodingAgent:
         ]
 
         reflections: list[dict[str, str]] = []
+        all_tool_results: list[dict[str, Any]] = []
         final_answer = ""
 
         for step in range(1, request.max_steps + 1):
@@ -136,6 +173,16 @@ class CodingAgent:
             if not tool_calls:
                 final_answer = str(assistant_message.get("content") or "")
                 if final_answer.strip():
+                    completion = self._assess_completion(
+                        request=request,
+                        plan=plan,
+                        all_tool_results=all_tool_results,
+                        last_tool_results=[],
+                    )
+                    self._log(step, "completion_assessment", completion.as_dict())
+                    if completion.continue_required:
+                        messages.append(self._completion_message(completion))
+                        continue
                     self._log(step, "agent_done", {"reason": "assistant returned final answer"})
                     return self._result(
                         ok=True,
@@ -155,12 +202,23 @@ class CodingAgent:
                 tool_message, result = await self._execute_tool_call(tool_call, step, request)
                 messages.append(tool_message)
                 tool_results.append(result)
+                all_tool_results.append(result)
 
             reflection = await self._reflect_with_retry(messages, tool_results, step)
             reflections.append(reflection.as_dict())
             self._log(step, "reflection", reflection.as_dict())
 
             if reflection.decision == "finish":
+                completion = self._assess_completion(
+                    request=request,
+                    plan=plan,
+                    all_tool_results=all_tool_results,
+                    last_tool_results=tool_results,
+                )
+                self._log(step, "completion_assessment", completion.as_dict())
+                if completion.continue_required:
+                    messages.append(self._completion_message(completion))
+                    continue
                 final_answer = await self._finalize(messages, request)
                 messages.append({"role": "assistant", "content": final_answer})
                 self._log(step, "agent_done", {"reason": reflection.reason})
@@ -178,6 +236,33 @@ class CodingAgent:
         final_answer = await self._finalize(messages, request)
         messages.append({"role": "assistant", "content": final_answer})
         return self._result(ok=True, answer=final_answer, plan=plan, messages=messages, reflections=reflections)
+
+    def _assess_completion(
+        self,
+        *,
+        request: AgentRunRequest,
+        plan: Plan,
+        all_tool_results: list[dict[str, Any]],
+        last_tool_results: list[dict[str, Any]],
+    ):
+        return self.completion_loop.assess_finish(
+            user_request=request.user_request,
+            plan=plan.as_dict(),
+            all_tool_results=all_tool_results,
+            last_tool_results=last_tool_results,
+        )
+
+    def _completion_message(self, completion: Any) -> ChatMessage:
+        return {
+            "role": "user",
+            "content": (
+                "Ralph completion self-check: do not finish yet.\n"
+                f"completion={completion.completion_percent}%\n"
+                f"iteration={completion.iteration}\n"
+                f"remaining_gaps={list(completion.remaining_gaps)}\n"
+                "Continue by addressing the remaining gaps. If a gap is impossible, explain why and provide evidence."
+            ),
+        }
 
     async def _generate_plan_with_retry(self, request: AgentRunRequest) -> Plan:
         last_exc: Exception | None = None

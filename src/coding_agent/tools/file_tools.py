@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..sandbox.fs_guard import DEFAULT_DENY_PATTERNS, FilesystemGuard, FilesystemGuardError
+from ..sandbox.line_guard import build_line_anchors
 from .base import ToolResult, error_result, normalize_workspace, ok_result
 
 
@@ -29,14 +30,18 @@ def read_file(
             return error_result("read_file", "file_too_large", f"file exceeds max_bytes={max_bytes}: {path}")
 
         content = target.read_text(encoding=encoding)
+        relative_path = guard.relative_path(target)
+        line_anchors = build_line_anchors(relative_path, content)
         return ok_result(
             "read_file",
             {
-                "path": guard.relative_path(target),
+                "path": relative_path,
                 "absolute_path": str(target),
                 "encoding": encoding,
                 "size_bytes": target.stat().st_size,
                 "content": content,
+                "line_anchors": [anchor.as_dict() for anchor in line_anchors],
+                "content_with_line_ids": _content_with_line_ids(content, line_anchors),
             },
         )
     except UnicodeDecodeError as exc:
@@ -214,3 +219,11 @@ def _guard(workspace_root: str | Path | None, deny_patterns: tuple[str, ...]) ->
         workspace_root=normalize_workspace(workspace_root),
         deny_patterns=deny_patterns,
     )
+
+
+def _content_with_line_ids(content: str, line_anchors: list[Any]) -> str:
+    lines = content.splitlines()
+    rendered: list[str] = []
+    for index, line in enumerate(lines):
+        rendered.append(f"{line_anchors[index].line_id} {line}")
+    return "\n".join(rendered)

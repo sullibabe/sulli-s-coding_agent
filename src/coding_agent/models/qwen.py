@@ -52,7 +52,7 @@ class QwenClient:
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.config.model,
-            "messages": messages,
+            "messages": _normalize_messages_for_qwen(messages),
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
@@ -101,3 +101,40 @@ class QwenClient:
         except json.JSONDecodeError as exc:
             logger.error(f"Qwen returned invalid JSON: {response_body[:500]}")
             raise QwenError(f"Qwen returned invalid JSON: {response_body[:500]}") from exc
+
+
+def _normalize_messages_for_qwen(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Normalize tool-call history to the OpenAI-compatible wire format.
+
+    Qwen's compatible endpoint is strict about assistant tool calls: every
+    ``tool_calls[].function.arguments`` value must be a JSON string when sent
+    back in later requests. Internally we sometimes keep parsed dictionaries so
+    the executor can work with structured arguments; this function converts the
+    outbound payload without mutating the agent's in-memory message history.
+    """
+
+    normalized: list[dict[str, Any]] = []
+    for message in messages:
+        item = dict(message)
+        tool_calls = item.get("tool_calls")
+        if isinstance(tool_calls, list):
+            item["tool_calls"] = [_normalize_tool_call(tool_call) for tool_call in tool_calls]
+        normalized.append(item)
+    return normalized
+
+
+def _normalize_tool_call(tool_call: Any) -> Any:
+    if not isinstance(tool_call, dict):
+        return tool_call
+
+    item = dict(tool_call)
+    function = item.get("function")
+    if isinstance(function, dict):
+        normalized_function = dict(function)
+        arguments = normalized_function.get("arguments")
+        if arguments is None:
+            normalized_function["arguments"] = "{}"
+        elif not isinstance(arguments, str):
+            normalized_function["arguments"] = json.dumps(arguments, ensure_ascii=False)
+        item["function"] = normalized_function
+    return item
