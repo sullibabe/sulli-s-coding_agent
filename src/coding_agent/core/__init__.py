@@ -5,6 +5,7 @@ from .executor import ToolExecutor
 from .planner import Plan, Planner
 from .reflector import Reflection, Reflector
 from .subagents import CandidatePatch, SubagentOrchestrator, SubagentOrchestratorError
+from .tool_result_store import ToolResultArtifact, ToolResultStore
 
 __all__ = [
     "AgentEvent",
@@ -23,5 +24,7 @@ __all__ = [
     "SubagentOrchestrator",
     "SubagentOrchestratorError",
     "ToolExecutor",
+    "ToolResultArtifact",
+    "ToolResultStore",
     "answer_question",
 ]

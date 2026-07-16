@@ -159,8 +159,51 @@ class ConversationMemoryStore:
             recent_messages=[{"role": item.role, "content": item.content} for item in messages],
         )
 
-    async def unsummarized_messages(self, conversation_id: int, *, limit: int) -> list[ConversationMessageRecord]:
-        return await self.recent_messages_after_summary(conversation_id, limit=limit)
+    async def unsummarized_messages(
+        self,
+        conversation_id: int,
+        *,
+        limit: int | None = None,
+    ) -> list[ConversationMessageRecord]:
+        latest = await self.latest_summary(conversation_id)
+        min_id = latest.up_to_message_id if latest else 0
+        statement = (
+            select(ConversationMessageRecord)
+            .where(
+                ConversationMessageRecord.conversation_id == conversation_id,
+                ConversationMessageRecord.id > min_id,
+            )
+            .order_by(ConversationMessageRecord.id.asc())
+        )
+        if limit is not None:
+            statement = statement.limit(limit)
+        async with self.session_factory() as session:
+            result = await session.execute(statement)
+            return list(result.scalars().all())
+
+    async def context_token_count(self, conversation_id: int) -> int:
+        latest = await self.latest_summary(conversation_id)
+        min_id = latest.up_to_message_id if latest else 0
+        async with self.session_factory() as session:
+            result = await session.execute(
+                select(func.coalesce(func.sum(ConversationMessageRecord.token_count), 0)).where(
+                    ConversationMessageRecord.conversation_id == conversation_id,
+                    ConversationMessageRecord.id > min_id,
+                )
+            )
+            raw_tokens = int(result.scalar_one())
+        return raw_tokens + (latest.token_count if latest else 0)
+
+    async def messages_for_compaction(
+        self,
+        conversation_id: int,
+        *,
+        keep_recent_messages: int,
+    ) -> list[ConversationMessageRecord]:
+        messages = await self.unsummarized_messages(conversation_id)
+        if len(messages) <= keep_recent_messages:
+            return []
+        return messages[:-keep_recent_messages]
 
     async def save_summary(
         self,

@@ -120,6 +120,37 @@ class SubagentsConfig(BaseModel):
     max_output_chars: int = Field(default=20_000, ge=1_000, le=200_000)
 
 
+class IntentConfig(BaseModel):
+    """Settings for the inexpensive LLM request classifier."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    model: str = "qwen3.6-flash"
+    timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
+    fallback_to_rules: bool = True
+    history_turns: int = Field(default=3, ge=0, le=20)
+
+
+class ContextConfig(BaseModel):
+    """Conversation and tool-artifact context policy."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    max_context_tokens: int = Field(default=256 * 1024, ge=8_192, le=1_048_576)
+    compression_trigger_tokens: int = Field(default=256 * 1024, ge=8_192, le=1_048_576)
+    recent_turns_to_keep: int = Field(default=3, ge=1, le=20)
+    summary_model: str = "qwen3.6-flash"
+    max_summary_tokens: int = Field(default=2_000, ge=256, le=16_000)
+    tool_results_dir: Path = Path(".agent/tool-results")
+    recent_tool_results_to_keep: int = Field(default=3, ge=0, le=50)
+
+    @field_validator("tool_results_dir", mode="before")
+    @classmethod
+    def normalize_tool_results_dir(cls, value: str | Path) -> Path:
+        return Path(value)
+
+
 class WorkspaceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -142,6 +173,8 @@ class AgentConfig(BaseModel):
     github: GitHubConfig = Field(default_factory=GitHubConfig)
     mcp: MCPConfig = Field(default_factory=MCPConfig)
     subagents: SubagentsConfig = Field(default_factory=SubagentsConfig)
+    intent: IntentConfig = Field(default_factory=IntentConfig)
+    context: ContextConfig = Field(default_factory=ContextConfig)
 
     @classmethod
     def default(cls, workspace_root: Path, database_url: str | None = None) -> "AgentConfig":
@@ -152,6 +185,8 @@ class AgentConfig(BaseModel):
             github=GitHubConfig(),
             mcp=MCPConfig(),
             subagents=SubagentsConfig(),
+            intent=IntentConfig(),
+            context=ContextConfig(),
         )
 
 
@@ -203,6 +238,8 @@ def render_toml(config: AgentConfig) -> str:
     github = payload["github"]
     mcp = payload["mcp"]
     subagents = payload["subagents"]
+    intent = payload["intent"]
+    context = payload["context"]
 
     lines = [
         "[workspace]",
@@ -243,6 +280,22 @@ def render_toml(config: AgentConfig) -> str:
         f"max_rework_rounds = {subagents['max_rework_rounds']}",
         f"validation_timeout_seconds = {subagents['validation_timeout_seconds']}",
         f"max_output_chars = {subagents['max_output_chars']}",
+        "",
+        "[intent]",
+        f"enabled = {_toml_bool(intent['enabled'])}",
+        f'model = "{_toml_escape(intent["model"])}"',
+        f"timeout_seconds = {intent['timeout_seconds']}",
+        f"fallback_to_rules = {_toml_bool(intent['fallback_to_rules'])}",
+        f"history_turns = {intent['history_turns']}",
+        "",
+        "[context]",
+        f"max_context_tokens = {context['max_context_tokens']}",
+        f"compression_trigger_tokens = {context['compression_trigger_tokens']}",
+        f"recent_turns_to_keep = {context['recent_turns_to_keep']}",
+        f'summary_model = "{_toml_escape(context["summary_model"])}"',
+        f"max_summary_tokens = {context['max_summary_tokens']}",
+        f'tool_results_dir = "{_toml_escape(context["tool_results_dir"])}"',
+        f"recent_tool_results_to_keep = {context['recent_tool_results_to_keep']}",
         "",
     ]
 

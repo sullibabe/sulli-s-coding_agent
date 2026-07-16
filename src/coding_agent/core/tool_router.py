@@ -25,7 +25,15 @@ class ToolRouter:
     """Select the smallest useful tool surface for an intent."""
 
     def select(self, intent: IntentDecision) -> ToolProfile:
-        if intent.intent in {"answer_only", "read_only_analysis", "code_review"}:
+        if intent.intent == "answer_only":
+            return ToolProfile(
+                name="answer_only",
+                tools=(),
+                mcp_servers=(),
+                reason="general answers do not need workspace tools",
+            )
+
+        if intent.intent in {"read_only_analysis", "code_review"}:
             return ToolProfile(
                 name="read_only",
                 tools=("list_files", "read_file", "search_files", "delegate_analysis"),
@@ -34,6 +42,7 @@ class ToolRouter:
             )
 
         if intent.intent == "modify_code":
+            command_tools = ("run_command",) if "run_command" in intent.secondary_intents else ()
             return ToolProfile(
                 name="code_editing",
                 tools=(
@@ -45,6 +54,7 @@ class ToolRouter:
                     "apply_candidate_patch",
                     "apply_patch",
                     "rollback_patch",
+                    *command_tools,
                 ),
                 mcp_servers=(),
                 reason="code changes may use isolated subagents, with direct patch tools retained as a fallback",

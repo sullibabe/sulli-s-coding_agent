@@ -56,6 +56,7 @@ INTENT_CASES: tuple[IntentCase, ...] = (
             "apply_candidate_patch",
             "apply_patch",
             "rollback_patch",
+            "run_command",
         ),
     ),
     IntentCase(

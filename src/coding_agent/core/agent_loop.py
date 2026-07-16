@@ -3,13 +3,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from rich.console import Console
 
-from ..config.loader import ConfigError, SubagentsConfig, load_config
+from ..config.loader import ConfigError, ContextConfig, SubagentsConfig, load_config
 from ..models.qwen import QwenClient
 from ..utils.diff import PatchDeclinedError, apply_patch_set
 from ..sandbox.rollback import RollbackManager, SnapshotError
@@ -21,6 +22,7 @@ from .planner import Plan, Planner
 from .reflector import Reflection, Reflector
 from .subagents import SUBAGENT_TOOL_SCHEMAS, CandidatePatch, SubagentOrchestrator, SubagentOrchestratorError
 from .tool_router import ToolProfile
+from .tool_result_store import ToolResultArtifact, ToolResultStore
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +89,12 @@ class CodingAgent:
     ) -> None:
         self.workspace_root = (Path.cwd() if workspace_root is None else Path(workspace_root)).expanduser().resolve()
         self.qwen = qwen or QwenClient()
-        self.context_manager = context_manager or ContextManager()
+        context_config = _load_context_config(self.workspace_root)
+        self.context_manager = context_manager or ContextManager(
+            max_context_tokens=context_config.max_context_tokens,
+            recent_tool_results_to_keep=context_config.recent_tool_results_to_keep,
+        )
+        self.tool_result_store = ToolResultStore(self.workspace_root, context_config.tool_results_dir)
         self.mode = mode
         self.max_steps = max_steps
         self.max_tool_retries = max_tool_retries
@@ -122,6 +129,7 @@ class CodingAgent:
             )
         self._candidate_patches: dict[str, CandidatePatch] = {}
         self._events: list[AgentEvent] = []
+        self._active_run_id = ""
 
     async def run(
         self,
@@ -165,6 +173,7 @@ class CodingAgent:
 
     async def _run_request_with_mcp(self, request: AgentRunRequest, mcp_session: MCPSession) -> dict[str, Any]:
         self._events = []
+        self._active_run_id = uuid.uuid4().hex
         if request.completion_policy is not None:
             self.completion_loop = RalphCompletionLoop(request.completion_policy)
         self.executor.set_active_tools(request.tool_profile.tools if request.tool_profile else None)
@@ -343,10 +352,11 @@ class CodingAgent:
                         "estimated_tokens": self.context_manager.estimate_messages_tokens(trimmed),
                     },
                 )
+                tool_schemas = self._tool_schemas()
                 response = await self.qwen.chat(
                     messages=trimmed,
-                    tools=self._tool_schemas(),
-                    tool_choice="auto",
+                    tools=tool_schemas or None,
+                    tool_choice="auto" if tool_schemas else None,
                     temperature=0.2,
                     max_tokens=1_800,
                 )
@@ -377,7 +387,8 @@ class CodingAgent:
         except Exception as exc:
             result = self._tool_error(name or "unknown", "invalid_arguments", str(exc))
             self._log(step, "tool_arguments_error", {"tool": name, "error": str(exc)})
-            return self._tool_message(tool_call_id, name, result), result
+            artifact = self._persist_tool_result(tool_call_id, name or "unknown", {}, result, step)
+            return self._tool_message(tool_call_id, name, result, artifact), result
 
         self._log(step, "tool_start", {"tool": name, "arguments": self._redact_large(arguments)})
         if name == "delegate_analysis":
@@ -403,7 +414,8 @@ class CodingAgent:
                 "error": result.get("error"),
             },
         )
-        return self._tool_message(tool_call_id, name, result), result
+        artifact = self._persist_tool_result(tool_call_id, name, arguments, result, step)
+        return self._tool_message(tool_call_id, name, result, artifact), result
 
     def _tool_schemas(self) -> list[dict[str, Any]]:
         schemas = list(self.executor.tool_schemas)
@@ -608,12 +620,44 @@ class CodingAgent:
             message["tool_calls"] = raw_message["tool_calls"]
         return message
 
-    def _tool_message(self, tool_call_id: str, name: str, result: dict[str, Any]) -> ChatMessage:
+    def _tool_message(
+        self,
+        tool_call_id: str,
+        name: str,
+        result: dict[str, Any],
+        artifact: ToolResultArtifact | None,
+    ) -> ChatMessage:
         return {
             "role": "tool",
             "tool_call_id": tool_call_id,
-            "content": self.context_manager.compact_tool_result(name, result),
+            "content": self.context_manager.compact_tool_result(
+                name,
+                result,
+                artifact=artifact.as_dict() if artifact else None,
+            ),
         }
+
+    def _persist_tool_result(
+        self,
+        tool_call_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        result: dict[str, Any],
+        step: int,
+    ) -> ToolResultArtifact | None:
+        try:
+            artifact = self.tool_result_store.save(
+                run_id=self._active_run_id or uuid.uuid4().hex,
+                tool_call_id=tool_call_id,
+                tool_name=name,
+                arguments=arguments,
+                result=result,
+            )
+            self._log(step, "tool_result_stored", artifact.as_dict())
+            return artifact
+        except OSError as exc:
+            self._log(step, "tool_result_store_failed", {"tool": name, "error": str(exc)})
+            return None
 
     def _reflection_message(self, reflection: Reflection) -> ChatMessage:
         return {
@@ -679,6 +723,13 @@ def _load_subagent_config(workspace_root: Path) -> SubagentsConfig:
         return load_config(workspace_root).subagents
     except ConfigError:
         return SubagentsConfig()
+
+
+def _load_context_config(workspace_root: Path) -> ContextConfig:
+    try:
+        return load_config(workspace_root).context
+    except ConfigError:
+        return ContextConfig()
 
 
 async def answer_question(

@@ -110,15 +110,17 @@ async def chat_loop(
             message = _normalize_input(Prompt.ask("\n[bold cyan]you[/bold cyan]"))
         except (EOFError, KeyboardInterrupt):
             console.print("\n[yellow]Session ended.[/yellow]")
+            await agent.close()
             return
 
         if not message:
             continue
         if message in {"/exit", "/quit", "exit", "quit"}:
             console.print("[yellow]Session ended.[/yellow]")
+            await agent.close()
             return
         if message == "/clear":
-            agent.clear()
+            await agent.clear_persisted()
             console.print("[green]Conversation history cleared.[/green]")
             continue
         if message == "/history":
@@ -159,5 +161,13 @@ def _print_history(agent: ConversationalCodingAgent) -> None:
 
 
 def _log_event(event: AgentEvent) -> None:
-    if event.event in {"agent_start", "plan_generated", "tool_start", "tool_finish", "completion_assessment", "agent_done"}:
+    if event.event in {
+        "agent_start",
+        "plan_generated",
+        "tool_start",
+        "tool_finish",
+        "tool_result_stored",
+        "completion_assessment",
+        "agent_done",
+    }:
         console.print(f"[dim]log step={event.step} event={event.event} detail={event.detail}[/dim]")

@@ -24,6 +24,10 @@
         │   ├── __init__.py
         │   ├── agent_loop.py
         │   ├── context_manager.py
+        │   ├── intent_gateway.py
+        │   ├── memory.py
+        │   ├── tokenizer.py
+        │   ├── tool_result_store.py
         │   └── subagents/
         │       ├── schemas.py
         │       ├── runtime.py
@@ -87,6 +91,22 @@ max_steps = 6
 max_rework_rounds = 1
 validation_timeout_seconds = 120.0
 max_output_chars = 20000
+
+[intent]
+enabled = true
+model = "qwen3.6-flash"
+timeout_seconds = 20.0
+fallback_to_rules = true
+history_turns = 3
+
+[context]
+max_context_tokens = 262144
+compression_trigger_tokens = 262144
+recent_turns_to_keep = 3
+summary_model = "qwen3.6-flash"
+max_summary_tokens = 2000
+tool_results_dir = ".agent/tool-results"
+recent_tool_results_to_keep = 3
 ```
 
 默认情况下 Docker 关闭，Docker 网络为 `none`。agent 需要执行 shell 命令时，会先请求用户为本次命令临时启用 Docker；如果命令看起来需要联网，例如 `pip install`、`npm install`、`curl`、`wget` 或包含 URL，还会再次请求用户为本次命令临时使用 `bridge` 网络。用户拒绝则不执行。命令执行仍会经过 `CommandGuard` 风险分类，高风险命令默认还会再次要求用户确认。
@@ -163,12 +183,14 @@ agent init --database-url "postgresql+asyncpg://postgres:postgres@localhost:5432
 ## 关键设计点
 
 - CLI 使用 Typer 暴露 `agent init` 和 `agent status`，命令内部通过 `asyncio.run()` 调用异步实现。
-- 对话入口使用 `agent chat`，在进程内维护多轮历史，并把最近对话压缩后注入每次 agent run。
+- 对话入口使用 `agent chat`。每轮消息写入 PostgreSQL；累计上下文超过 256K token 后由轻量模型生成结构化摘要，同时保留最近 3 轮原文。
+- `IntentGateway` 使用 `qwen3.6-flash` 结合最近 3 轮对话输出结构化意图；模型异常或响应不合法时降级到确定性规则。风险等级、计划门禁和允许模式由本地策略决定，不交给模型授权。
 - 配置由 pydantic v2 模型校验，`.agent/config.toml` 只负责持久化，业务代码始终使用强类型配置对象。
 - 数据库层使用 SQLAlchemy 2.x async engine 和 async sessionmaker，驱动 URL 强制要求 `postgresql+asyncpg://`。
 - 文件工具统一经过 `FilesystemGuard`，只允许访问 workspace 内路径，并支持 `.env`、私钥等 deny patterns。
 - Shell 工具通过 `CommandGuard` 限制 cwd/path 在 workspace 内，禁止 `sudo`/提权命令、远程脚本管道执行、破坏性 git 清理、宽范围递归删除等危险命令。若 `[docker].enabled = false`，会请求用户为本次命令临时启用 Docker；网络默认仍为 `none`，只有命令疑似需要联网且用户确认后，才为本次容器改用 `bridge`。workspace 默认以只读方式挂载，疑似修改 workspace 的命令必须单独确认读写挂载。
-- 只读 agent 使用 Qwen tool calling，只注册文件读取/搜索与 `delegate_analysis`，并通过 `ContextManager` 控制上下文长度。
+- 只读 agent 使用 Qwen tool calling，只注册文件读取/搜索与 `delegate_analysis`，并通过 `tiktoken` 和 `ContextManager` 控制 256K 上下文窗口；不可用时降级到内置正则 tokenizer。
+- 每次工具调用的完整参数和结果都会原子写入 `.agent/tool-results/<run_id>/`。上下文溢出时，较旧工具结果从发送给模型的消息中卸载，仅保留磁盘路径、SHA-256 和大小；目录由文件工具 deny patterns 隔离。
 - 多文件改动可通过 `delegate_change` 临时派生代码探索、影响分析、模块实现、测试诊断和安全审查 Subagent。实现 Subagent 只能返回分配文件集合内的候选内容，主 Harness 统一生成带 before hash 的 unified diff。
 - 文件写集合重叠的任务会合并为单个串行实现任务；写集合不相交时才并行。Subagent 的局部消息在任务完成后销毁，不共享父 Agent 的全量上下文或授权状态。
 - 候选 Patch 会先在新临时 workspace 中应用，再通过 Docker 编译/测试；失败日志被截断并结构化诊断，最多按配置返修。安全审查只能给出 `allow/review/block` 证据，不能授予写权限。

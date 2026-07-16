@@ -41,6 +41,18 @@ class QwenClient:
     def __init__(self, config: QwenConfig | None = None) -> None:
         self.config = config or QwenConfig.from_env()
 
+    def for_model(self, model: str, *, timeout_seconds: float | None = None) -> "QwenClient":
+        """Create a client that shares credentials but targets a cheaper/specialized model."""
+
+        return QwenClient(
+            QwenConfig(
+                api_key=self.config.api_key,
+                model=model,
+                base_url=self.config.base_url,
+                timeout_seconds=timeout_seconds or self.config.timeout_seconds,
+            )
+        )
+
     async def chat(
         self,
         *,
