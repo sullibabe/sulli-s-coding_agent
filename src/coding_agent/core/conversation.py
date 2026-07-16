@@ -187,8 +187,7 @@ class ConversationalCodingAgent:
 
         self.mode = mode
         if self._agent is not None:
-            self._agent.mode = mode
-            self._agent.executor.mode = mode
+            self._agent.set_mode(mode)
 
     def clear(self) -> None:
         """Clear only conversation memory; tool state such as patch transactions stays alive."""

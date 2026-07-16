@@ -136,14 +136,14 @@ class RalphCompletionLoop:
         if requires_code_change:
             if not any(name in {"read_file", "search_files", "list_files"} for name in tool_names):
                 gaps.append("code-change request reached finish without inspecting workspace files")
-            if "apply_patch" not in ok_tool_names:
+            if not any(name in {"apply_patch", "apply_candidate_patch"} for name in ok_tool_names):
                 gaps.append("code-change request reached finish without a successful apply_patch")
 
         if requires_verification and not _has_successful_verification(all_tool_results):
             gaps.append("request mentions verification/build/test but no successful verification result was observed")
 
         for result in all_tool_results:
-            if result.get("tool") != "apply_patch" or not result.get("ok"):
+            if result.get("tool") not in {"apply_patch", "apply_candidate_patch"} or not result.get("ok"):
                 continue
             data = result.get("data") or {}
             validation = data.get("preflight_validation")
@@ -174,7 +174,7 @@ def _has_successful_verification(results: list[dict[str, Any]]) -> bool:
             continue
         if result.get("tool") == "run_command":
             return True
-        if result.get("tool") == "apply_patch":
+        if result.get("tool") in {"apply_patch", "apply_candidate_patch"}:
             validation = (result.get("data") or {}).get("preflight_validation")
             if isinstance(validation, dict) and validation.get("ok") and not validation.get("skipped"):
                 return True

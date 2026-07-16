@@ -28,7 +28,7 @@ class ToolRouter:
         if intent.intent in {"answer_only", "read_only_analysis", "code_review"}:
             return ToolProfile(
                 name="read_only",
-                tools=("list_files", "read_file", "search_files"),
+                tools=("list_files", "read_file", "search_files", "delegate_analysis"),
                 mcp_servers=(),
                 reason="read-only analysis only needs filesystem inspection tools",
             )
@@ -36,9 +36,18 @@ class ToolRouter:
         if intent.intent == "modify_code":
             return ToolProfile(
                 name="code_editing",
-                tools=("list_files", "read_file", "search_files", "apply_patch", "rollback_patch"),
+                tools=(
+                    "list_files",
+                    "read_file",
+                    "search_files",
+                    "delegate_analysis",
+                    "delegate_change",
+                    "apply_candidate_patch",
+                    "apply_patch",
+                    "rollback_patch",
+                ),
                 mcp_servers=(),
-                reason="code changes require file inspection and patch tools",
+                reason="code changes may use isolated subagents, with direct patch tools retained as a fallback",
             )
 
         if intent.intent == "run_command":

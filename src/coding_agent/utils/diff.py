@@ -256,11 +256,27 @@ def apply_patch_set(
     manager = RollbackManager(patch_set.workspace_root, deny_patterns=deny_patterns, encoding=encoding)
     manager.verify_matches(patch_set.before)
 
-    for file_patch in patch_set.files:
-        _apply_file_patch(file_patch, manager.guard, encoding=encoding)
+    applied_files: list[FilePatch] = []
+    try:
+        for file_patch in patch_set.files:
+            _apply_file_patch(file_patch, manager.guard, encoding=encoding)
+            applied_files.append(file_patch)
 
-    actual_after = manager.capture(patch_set.paths())
-    assert_snapshots_match(patch_set.after, actual_after)
+        actual_after = manager.capture(patch_set.paths())
+        assert_snapshots_match(patch_set.after, actual_after)
+    except Exception as exc:
+        rollback_errors: list[str] = []
+        for file_patch in reversed(applied_files):
+            try:
+                _restore_file_snapshot(file_patch.before, manager.guard, encoding=encoding)
+            except Exception as rollback_exc:
+                rollback_errors.append(f"{file_patch.path}: {rollback_exc}")
+        if rollback_errors:
+            raise PatchApplyError(
+                f"patch failed and automatic rollback was incomplete: {'; '.join(rollback_errors)}"
+            ) from exc
+        manager.verify_matches(patch_set.before)
+        raise PatchApplyError(f"patch failed; before snapshots were restored: {exc}") from exc
     return manager.transaction(
         patch_id=patch_set.id,
         before=patch_set.before,
@@ -413,3 +429,13 @@ def _atomic_write_text(path: Path, content: str, *, encoding: str) -> None:
         temp_path = Path(temp_file.name)
 
     temp_path.replace(path)
+
+
+def _restore_file_snapshot(snapshot: FileSnapshot, guard: FilesystemGuard, *, encoding: str) -> None:
+    target = guard.resolve(snapshot.path)
+    if snapshot.existed:
+        _atomic_write_text(target, snapshot.content or "", encoding=encoding)
+    elif target.exists():
+        if not target.is_file():
+            raise PatchApplyError(f"rollback target is not a file: {snapshot.path}")
+        target.unlink()

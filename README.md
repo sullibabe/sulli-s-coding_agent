@@ -23,7 +23,12 @@
         ├── core/
         │   ├── __init__.py
         │   ├── agent_loop.py
-        │   └── context_manager.py
+        │   ├── context_manager.py
+        │   └── subagents/
+        │       ├── schemas.py
+        │       ├── runtime.py
+        │       ├── review.py
+        │       └── orchestrator.py
         ├── config/
         │   ├── __init__.py
         │   └── loader.py
@@ -74,6 +79,14 @@ network = "none"
 [docker.network_policy]
 allow_temporary_network = true
 temporary_network = "bridge"
+
+[subagents]
+enabled = true
+max_parallel = 4
+max_steps = 6
+max_rework_rounds = 1
+validation_timeout_seconds = 120.0
+max_output_chars = 20000
 ```
 
 默认情况下 Docker 关闭，Docker 网络为 `none`。agent 需要执行 shell 命令时，会先请求用户为本次命令临时启用 Docker；如果命令看起来需要联网，例如 `pip install`、`npm install`、`curl`、`wget` 或包含 URL，还会再次请求用户为本次命令临时使用 `bridge` 网络。用户拒绝则不执行。命令执行仍会经过 `CommandGuard` 风险分类，高风险命令默认还会再次要求用户确认。
@@ -155,11 +168,39 @@ agent init --database-url "postgresql+asyncpg://postgres:postgres@localhost:5432
 - 数据库层使用 SQLAlchemy 2.x async engine 和 async sessionmaker，驱动 URL 强制要求 `postgresql+asyncpg://`。
 - 文件工具统一经过 `FilesystemGuard`，只允许访问 workspace 内路径，并支持 `.env`、私钥等 deny patterns。
 - Shell 工具通过 `CommandGuard` 限制 cwd/path 在 workspace 内，禁止 `sudo`/提权命令、远程脚本管道执行、破坏性 git 清理、宽范围递归删除等危险命令。若 `[docker].enabled = false`，会请求用户为本次命令临时启用 Docker；网络默认仍为 `none`，只有命令疑似需要联网且用户确认后，才为本次容器改用 `bridge`。workspace 默认以只读方式挂载，疑似修改 workspace 的命令必须单独确认读写挂载。
-- 只读 agent 使用 Qwen-Max tool calling，只注册 `read_file` 和 `search_files`，并通过 `ContextManager` 控制上下文长度。
+- 只读 agent 使用 Qwen tool calling，只注册文件读取/搜索与 `delegate_analysis`，并通过 `ContextManager` 控制上下文长度。
+- 多文件改动可通过 `delegate_change` 临时派生代码探索、影响分析、模块实现、测试诊断和安全审查 Subagent。实现 Subagent 只能返回分配文件集合内的候选内容，主 Harness 统一生成带 before hash 的 unified diff。
+- 文件写集合重叠的任务会合并为单个串行实现任务；写集合不相交时才并行。Subagent 的局部消息在任务完成后销毁，不共享父 Agent 的全量上下文或授权状态。
+- 候选 Patch 会先在新临时 workspace 中应用，再通过 Docker 编译/测试；失败日志被截断并结构化诊断，最多按配置返修。安全审查只能给出 `allow/review/block` 证据，不能授予写权限。
+- `apply_candidate_patch` 仍由主 Agent 持有：安全审查和验证通过后展示 diff，要求用户确认，并再次校验真实 workspace 的 before snapshot，才能应用到真实文件。
 - 代码索引系统扫描 workspace 文件，按 Python 函数/类分块，生成 embedding 后写入 PostgreSQL + pgvector，并提供 `retrieve(query)` 语义检索。
 - Patch 系统使用 before/after snapshot 生成 unified diff，彩色展示并确认后按 diff 应用，支持反向 patch rollback。
 - `agent init` 会创建 `.agent/`、写入配置、检查数据库连接、创建基础表，并登记当前 workspace。
 - `agent status` 会读取配置、检查数据库连接，并输出 workspace、配置文件、数据库状态等信息。
+
+## Subagent 执行边界
+
+```text
+delegate_analysis
+  -> Explorer
+  -> parallel Impact analyzers
+  -> structured evidence only
+
+delegate_change
+  -> Explorer
+  -> parallel Impact analyzers
+  -> disjoint Implementers
+  -> merged candidate PatchSet
+  -> Security review
+  -> temporary workspace + Docker validation
+  -> candidate_id (real workspace unchanged)
+
+apply_candidate_patch(candidate_id)
+  -> show review and unified diff
+  -> user confirmation
+  -> before snapshot conflict check
+  -> apply to real workspace
+```
 
 ## 代码索引
 

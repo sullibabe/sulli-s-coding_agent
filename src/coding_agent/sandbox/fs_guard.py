@@ -7,6 +7,7 @@ from pathlib import Path
 DEFAULT_DENY_PATTERNS: tuple[str, ...] = (
     ".env",
     ".env.*",
+    ".agent/config.toml",
     ".ssh",
     ".ssh/*",
     "**/.ssh/*",

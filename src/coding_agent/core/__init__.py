@@ -4,6 +4,7 @@ from .conversation import ConversationResult, ConversationTurn, ConversationalCo
 from .executor import ToolExecutor
 from .planner import Plan, Planner
 from .reflector import Reflection, Reflector
+from .subagents import CandidatePatch, SubagentOrchestrator, SubagentOrchestratorError
 
 __all__ = [
     "AgentEvent",
@@ -13,11 +14,14 @@ __all__ = [
     "ConversationTurn",
     "ConversationalCodingAgent",
     "ContextManager",
+    "CandidatePatch",
     "Plan",
     "Planner",
     "ReadOnlyAgent",
     "Reflection",
     "Reflector",
+    "SubagentOrchestrator",
+    "SubagentOrchestratorError",
     "ToolExecutor",
     "answer_question",
 ]

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
+from uuid import uuid4
 
 from rich.console import Console
 from rich.prompt import Confirm
@@ -12,6 +14,7 @@ from rich.prompt import Confirm
 from ..config.loader import ConfigError, DockerConfig, load_config
 from ..utils.diff import PatchSet, apply_patch_set, create_patch_set_from_snapshots
 from .docker_runner import DockerRunner, DockerRunnerError, DockerRunResult
+from .command_guard import CommandGuard, CommandGuardError
 from .fs_guard import DEFAULT_DENY_PATTERNS
 
 
@@ -26,6 +29,7 @@ class PatchValidationResult:
     docker_image: str
     docker_network: str
     results: tuple[DockerRunResult, ...]
+    workspace_mutations: tuple[str, ...] = ()
     skipped: bool = False
     skip_reason: str | None = None
 
@@ -33,7 +37,9 @@ class PatchValidationResult:
     def ok(self) -> bool:
         if self.skipped:
             return True
-        return all((not result.timed_out) and result.returncode == 0 for result in self.results)
+        return not self.workspace_mutations and all(
+            (not result.timed_out) and result.returncode == 0 for result in self.results
+        )
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -45,6 +51,7 @@ class PatchValidationResult:
             "skipped": self.skipped,
             "skip_reason": self.skip_reason,
             "results": [result.as_dict() for result in self.results],
+            "workspace_mutations": list(self.workspace_mutations),
         }
 
 
@@ -88,26 +95,47 @@ class PatchWorkspaceVerifier:
         commands = tuple(validation_commands) if validation_commands is not None else tuple(
             detect_validation_commands(self.workspace_root)
         )
+        self._validate_commands(commands)
+        validation = self.validate_patch(
+            patch_set,
+            validation_commands=commands,
+            validation_timeout_seconds=validation_timeout_seconds,
+        )
+        if not validation.ok:
+            raise PatchValidationError("patch validation failed in temporary workspace")
 
+        self._print_validation_summary(validation)
+        transaction = apply_patch_set(
+            patch_set,
+            require_confirmation=require_confirmation,
+            show_diff=True,
+            console=self.console,
+            deny_patterns=self.deny_patterns,
+        )
+        return ValidatedPatchTransaction(transaction=transaction, validation=validation)
+
+    def validate_patch(
+        self,
+        patch_set: PatchSet,
+        *,
+        validation_commands: Sequence[str] | None = None,
+        validation_timeout_seconds: float = 120.0,
+    ) -> PatchValidationResult:
+        """Validate a candidate patch without touching the real workspace."""
+
+        commands = tuple(validation_commands) if validation_commands is not None else tuple(
+            detect_validation_commands(self.workspace_root)
+        )
+        self._validate_commands(commands)
         if not patch_set.files:
-            transaction = apply_patch_set(
-                patch_set,
-                require_confirmation=False,
-                show_diff=False,
-                console=self.console,
-                deny_patterns=self.deny_patterns,
-            )
-            return ValidatedPatchTransaction(
-                transaction=transaction,
-                validation=PatchValidationResult(
-                    temp_root="",
-                    commands=commands,
-                    docker_image="",
-                    docker_network="none",
-                    results=(),
-                    skipped=True,
-                    skip_reason="patch is empty",
-                ),
+            return PatchValidationResult(
+                temp_root="",
+                commands=commands,
+                docker_image="",
+                docker_network="none",
+                results=(),
+                skipped=True,
+                skip_reason="patch is empty",
             )
 
         temp_root = self._create_temp_workspace(patch_set.id)
@@ -124,30 +152,28 @@ class PatchWorkspaceVerifier:
                 console=self.console,
                 deny_patterns=self.deny_patterns,
             )
-
-            validation = self._run_validation(
+            return self._run_validation(
                 temp_root,
                 commands=commands,
                 timeout_seconds=validation_timeout_seconds,
             )
-            if not validation.ok:
-                raise PatchValidationError("patch validation failed in temporary workspace")
-
-            self._print_validation_summary(validation)
-            transaction = apply_patch_set(
-                patch_set,
-                require_confirmation=require_confirmation,
-                show_diff=True,
-                console=self.console,
-                deny_patterns=self.deny_patterns,
-            )
-            return ValidatedPatchTransaction(transaction=transaction, validation=validation)
         finally:
             self._cleanup_temp_workspace(temp_root)
 
+    def _validate_commands(self, commands: tuple[str, ...]) -> None:
+        guard = CommandGuard(self.workspace_root, deny_patterns=self.deny_patterns)
+        for command in commands:
+            try:
+                risk = guard.validate(command)
+            except (CommandGuardError, OSError) as exc:
+                raise PatchValidationError(f"validation command rejected: {command}: {exc}") from exc
+            if risk.forbidden or risk.risk_level == "high":
+                reasons = ", ".join(risk.reasons) or risk.risk_level
+                raise PatchValidationError(f"unsafe validation command rejected: {command}: {reasons}")
+
     def _create_temp_workspace(self, patch_id: str) -> Path:
         self.temp_base.mkdir(parents=True, exist_ok=True)
-        temp_root = (self.temp_base / patch_id / "workspace").resolve()
+        temp_root = (self.temp_base / f"{patch_id}-{uuid4().hex}" / "workspace").resolve()
         self._assert_temp_path(temp_root)
 
         if temp_root.exists():
@@ -157,9 +183,23 @@ class PatchWorkspaceVerifier:
             self.workspace_root,
             temp_root,
             symlinks=True,
-            ignore=_copy_ignore,
+            ignore=self._copy_ignore,
         )
         return temp_root
+
+    def _copy_ignore(self, directory: str, names: list[str]) -> set[str]:
+        ignored = _copy_ignore(directory, names)
+        directory_path = Path(directory).resolve()
+        for name in names:
+            candidate = (directory_path / name).resolve(strict=False)
+            try:
+                relative = candidate.relative_to(self.workspace_root).as_posix()
+            except ValueError:
+                ignored.add(name)
+                continue
+            if any(_matches_deny_pattern(relative, pattern) for pattern in self.deny_patterns):
+                ignored.add(name)
+        return ignored
 
     def _cleanup_temp_workspace(self, temp_root: Path) -> None:
         if not temp_root:
@@ -213,6 +253,7 @@ class PatchWorkspaceVerifier:
             network=docker_config.network,
             max_output_chars=self.max_output_chars,
         )
+        before_fingerprints = _source_fingerprints(temp_root)
         results: list[DockerRunResult] = []
         for command in commands:
             self.console.print(f"[bold]Validating patch in Docker:[/bold] {command}")
@@ -227,12 +268,19 @@ class PatchWorkspaceVerifier:
                 self._print_command_failure(command, result)
                 break
 
+        after_fingerprints = _source_fingerprints(temp_root)
+        mutations = _fingerprint_changes(before_fingerprints, after_fingerprints)
+        if mutations:
+            self.console.print("[red]Validation modified source/config files in the temporary workspace.[/red]")
+            self.console.print(", ".join(mutations[:20]))
+
         return PatchValidationResult(
             temp_root=str(temp_root),
             commands=commands,
             docker_image=image,
             docker_network=docker_config.network,
             results=tuple(results),
+            workspace_mutations=tuple(mutations),
         )
 
     def _print_validation_summary(self, validation: PatchValidationResult) -> None:
@@ -278,6 +326,7 @@ def _copy_ignore(directory: str, names: list[str]) -> set[str]:
     ignored: set[str] = set()
 
     heavy_names = {
+        ".agent",
         ".git",
         ".hg",
         ".svn",
@@ -302,3 +351,54 @@ def _copy_ignore(directory: str, names: list[str]) -> set[str]:
         )
 
     return ignored
+
+
+def _matches_deny_pattern(relative_path: str, pattern: str) -> bool:
+    from fnmatch import fnmatch
+
+    normalized = pattern.replace("\\", "/")
+    if fnmatch(relative_path, normalized):
+        return True
+    return "/" not in normalized and any(fnmatch(part, normalized) for part in relative_path.split("/"))
+
+
+_SOURCE_SUFFIXES = {
+    ".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".kts",
+    ".toml", ".json", ".yaml", ".yml", ".ini", ".cfg", ".xml", ".gradle",
+    ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".sql", ".go", ".rs",
+    ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".cs", ".php", ".rb",
+    ".scala", ".swift", ".vue", ".svelte", ".html", ".htm", ".css", ".scss",
+    ".jinja", ".jinja2", ".j2", ".properties", ".lock",
+}
+_SOURCE_NAMES = {
+    "dockerfile", "makefile", "pom.xml", "package.json", "pyproject.toml",
+    "requirements.txt", "settings.gradle", "settings.gradle.kts",
+    "go.mod", "go.sum", "cargo.toml", "cargo.lock", "gemfile", "rakefile",
+    "build.gradle", "build.gradle.kts", "justfile",
+}
+_GENERATED_PARTS = {
+    ".agent", ".git", ".gradle", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+    "__pycache__", "build", "coverage", "dist", "node_modules", "out", "target",
+}
+
+
+def _source_fingerprints(root: Path) -> dict[str, str]:
+    fingerprints: dict[str, str] = {}
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root)
+        if any(part.lower() in _GENERATED_PARTS for part in relative.parts):
+            continue
+        if path.suffix.lower() not in _SOURCE_SUFFIXES and path.name.lower() not in _SOURCE_NAMES:
+            continue
+        try:
+            fingerprints[relative.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            fingerprints[relative.as_posix()] = "<unreadable>"
+    return fingerprints
+
+
+def _fingerprint_changes(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    paths = sorted(set(before) | set(after))
+    return [path for path in paths if before.get(path) != after.get(path)]

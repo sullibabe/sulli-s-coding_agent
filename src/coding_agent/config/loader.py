@@ -109,6 +109,17 @@ class MCPConfig(BaseModel):
     servers: dict[str, MCPServerConfig] = Field(default_factory=dict)
 
 
+class SubagentsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    max_parallel: int = Field(default=4, ge=1, le=8)
+    max_steps: int = Field(default=6, ge=2, le=12)
+    max_rework_rounds: int = Field(default=1, ge=0, le=3)
+    validation_timeout_seconds: float = Field(default=120.0, ge=1.0, le=1800.0)
+    max_output_chars: int = Field(default=20_000, ge=1_000, le=200_000)
+
+
 class WorkspaceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -130,6 +141,7 @@ class AgentConfig(BaseModel):
     docker: DockerConfig = Field(default_factory=DockerConfig)
     github: GitHubConfig = Field(default_factory=GitHubConfig)
     mcp: MCPConfig = Field(default_factory=MCPConfig)
+    subagents: SubagentsConfig = Field(default_factory=SubagentsConfig)
 
     @classmethod
     def default(cls, workspace_root: Path, database_url: str | None = None) -> "AgentConfig":
@@ -139,6 +151,7 @@ class AgentConfig(BaseModel):
             docker=DockerConfig(),
             github=GitHubConfig(),
             mcp=MCPConfig(),
+            subagents=SubagentsConfig(),
         )
 
 
@@ -189,6 +202,7 @@ def render_toml(config: AgentConfig) -> str:
     docker = payload["docker"]
     github = payload["github"]
     mcp = payload["mcp"]
+    subagents = payload["subagents"]
 
     lines = [
         "[workspace]",
@@ -221,6 +235,14 @@ def render_toml(config: AgentConfig) -> str:
         "",
         "[mcp]",
         f"enabled = {_toml_bool(mcp['enabled'])}",
+        "",
+        "[subagents]",
+        f"enabled = {_toml_bool(subagents['enabled'])}",
+        f"max_parallel = {subagents['max_parallel']}",
+        f"max_steps = {subagents['max_steps']}",
+        f"max_rework_rounds = {subagents['max_rework_rounds']}",
+        f"validation_timeout_seconds = {subagents['validation_timeout_seconds']}",
+        f"max_output_chars = {subagents['max_output_chars']}",
         "",
     ]
 

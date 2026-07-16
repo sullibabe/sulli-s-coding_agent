@@ -9,13 +9,17 @@ from typing import Any, Callable, Literal
 
 from rich.console import Console
 
+from ..config.loader import ConfigError, SubagentsConfig, load_config
 from ..models.qwen import QwenClient
+from ..utils.diff import PatchDeclinedError, apply_patch_set
+from ..sandbox.rollback import RollbackManager, SnapshotError
 from .completion_loop import CompletionPolicy, RalphCompletionLoop
 from .context_manager import ChatMessage, ContextManager
 from .executor import ToolExecutor, ToolMode, parse_tool_arguments
 from .mcp_manager import MCPOnDemandManager, MCPSession
 from .planner import Plan, Planner
 from .reflector import Reflection, Reflector
+from .subagents import SUBAGENT_TOOL_SCHEMAS, CandidatePatch, SubagentOrchestrator, SubagentOrchestratorError
 from .tool_router import ToolProfile
 
 logger = logging.getLogger(__name__)
@@ -31,7 +35,12 @@ Loop:
 Rules:
 - Use tool calling for filesystem inspection, shell commands, and patches.
 - Never invent file contents. Read/search before modifying.
-- File writes are only allowed through apply_patch, which shows a unified diff and uses snapshots.
+- File writes are only allowed through parent-owned patch tools, which show a unified diff and use snapshots.
+- For multi-file changes, prefer delegate_change. It creates ephemeral read/analysis/implementation/review
+  workers and returns a candidate diff without modifying the real workspace.
+- For broad read-only repository questions, delegate_analysis returns structured code and impact evidence.
+- A delegated candidate can only reach the real workspace through apply_candidate_patch, owned by the
+  parent agent and guarded by validation, security review, snapshots, and user confirmation.
 - Ask for tools only when needed; provide a final answer when the request is complete.
 - If a tool fails, observe the error and choose a different approach before retrying.
 """
@@ -71,6 +80,8 @@ class CodingAgent:
         max_tool_retries: int = 1,
         max_model_retries: int = 2,
         completion_policy: CompletionPolicy | None = None,
+        subagents_enabled: bool | None = None,
+        subagent_orchestrator: SubagentOrchestrator | None = None,
         console: Console | None = None,
         log_sink: Callable[[AgentEvent], None] | None = None,
     ) -> None:
@@ -95,6 +106,21 @@ class CodingAgent:
             console=self.console,
         )
         self.reflector = Reflector(self.qwen, self.context_manager)
+        subagent_config = _load_subagent_config(self.workspace_root)
+        enabled = subagent_config.enabled if subagents_enabled is None else subagents_enabled
+        self.subagent_orchestrator = subagent_orchestrator
+        if self.subagent_orchestrator is None and enabled:
+            self.subagent_orchestrator = SubagentOrchestrator(
+                qwen=self.qwen,
+                workspace_root=self.workspace_root,
+                max_parallel=subagent_config.max_parallel,
+                max_steps=subagent_config.max_steps,
+                max_rework_rounds=subagent_config.max_rework_rounds,
+                validation_timeout_seconds=subagent_config.validation_timeout_seconds,
+                max_output_chars=subagent_config.max_output_chars,
+                console=self.console,
+            )
+        self._candidate_patches: dict[str, CandidatePatch] = {}
         self._events: list[AgentEvent] = []
 
     async def run(
@@ -115,6 +141,23 @@ class CodingAgent:
             max_model_retries=self.max_model_retries,
         )
         return await self._run_request(request)
+
+    def set_mode(self, mode: ToolMode) -> None:
+        self.mode = mode
+        self.executor.mode = mode
+        if mode == "write" and self.subagent_orchestrator is None:
+            config = _load_subagent_config(self.workspace_root)
+            if config.enabled:
+                self.subagent_orchestrator = SubagentOrchestrator(
+                    qwen=self.qwen,
+                    workspace_root=self.workspace_root,
+                    max_parallel=config.max_parallel,
+                    max_steps=config.max_steps,
+                    max_rework_rounds=config.max_rework_rounds,
+                    validation_timeout_seconds=config.validation_timeout_seconds,
+                    max_output_chars=config.max_output_chars,
+                    console=self.console,
+                )
 
     async def _run_request(self, request: AgentRunRequest) -> dict[str, Any]:
         with self.mcp_manager.profile_session(request.tool_profile) as mcp_session:
@@ -302,7 +345,7 @@ class CodingAgent:
                 )
                 response = await self.qwen.chat(
                     messages=trimmed,
-                    tools=self.executor.tool_schemas,
+                    tools=self._tool_schemas(),
                     tool_choice="auto",
                     temperature=0.2,
                     max_tokens=1_800,
@@ -337,19 +380,188 @@ class CodingAgent:
             return self._tool_message(tool_call_id, name, result), result
 
         self._log(step, "tool_start", {"tool": name, "arguments": self._redact_large(arguments)})
-        execution = await self.executor.execute(name, arguments, max_retries=request.max_tool_retries)
-        result = execution.result
+        if name == "delegate_analysis":
+            result = await self._delegate_analysis(arguments)
+            attempts = 1
+        elif name == "delegate_change":
+            result = await self._delegate_change(arguments)
+            attempts = 1
+        elif name == "apply_candidate_patch":
+            result = await self._apply_candidate_patch(arguments)
+            attempts = 1
+        else:
+            execution = await self.executor.execute(name, arguments, max_retries=request.max_tool_retries)
+            result = execution.result
+            attempts = execution.attempts
         self._log(
             step,
             "tool_finish",
             {
                 "tool": name,
                 "ok": result.get("ok"),
-                "attempts": execution.attempts,
+                "attempts": attempts,
                 "error": result.get("error"),
             },
         )
         return self._tool_message(tool_call_id, name, result), result
+
+    def _tool_schemas(self) -> list[dict[str, Any]]:
+        schemas = list(self.executor.tool_schemas)
+        if self.subagent_orchestrator is None:
+            return schemas
+        active = self.executor.active_tool_names
+        schemas.extend(
+            schema
+            for schema in SUBAGENT_TOOL_SCHEMAS
+            if (active is None or schema["function"]["name"] in active)
+            and (self.mode == "write" or schema["function"]["name"] == "delegate_analysis")
+        )
+        return schemas
+
+    async def _delegate_analysis(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if not self._special_tool_allowed("delegate_analysis"):
+            return self._tool_error(
+                "delegate_analysis",
+                "tool_not_allowed",
+                "read-only subagent analysis is not enabled for this intent",
+            )
+        objective = arguments.get("objective")
+        if not isinstance(objective, str) or not objective.strip():
+            return self._tool_error("delegate_analysis", "invalid_arguments", "objective is required")
+        try:
+            assert self.subagent_orchestrator is not None
+            analysis = await self.subagent_orchestrator.run_analysis(
+                objective,
+                include_impact=bool(arguments.get("include_impact", True)),
+            )
+        except Exception as exc:
+            return self._tool_error("delegate_analysis", "delegation_failed", str(exc))
+        return {
+            "ok": True,
+            "tool": "delegate_analysis",
+            "status": "ok",
+            "data": analysis.as_dict(),
+        }
+
+    async def _delegate_change(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if not self._special_tool_allowed("delegate_change"):
+            return self._tool_error(
+                "delegate_change",
+                "tool_not_allowed",
+                "subagent delegation is not enabled for this intent or mode",
+            )
+        objective = arguments.get("objective")
+        if not isinstance(objective, str) or not objective.strip():
+            return self._tool_error("delegate_change", "invalid_arguments", "objective is required")
+        raw_commands = arguments.get("validation_commands")
+        if raw_commands is not None and not isinstance(raw_commands, list):
+            return self._tool_error(
+                "delegate_change",
+                "invalid_arguments",
+                "validation_commands must be an array",
+            )
+        commands = [str(command) for command in (raw_commands or []) if str(command).strip()]
+        try:
+            assert self.subagent_orchestrator is not None
+            candidate = await self.subagent_orchestrator.run_change(
+                objective,
+                validation_commands=commands,
+            )
+        except SubagentOrchestratorError as exc:
+            return self._tool_error("delegate_change", "delegation_failed", str(exc))
+        except Exception as exc:
+            return self._tool_error("delegate_change", "delegation_failed", str(exc))
+
+        self._candidate_patches[candidate.id] = candidate
+        return {
+            "ok": True,
+            "tool": "delegate_change",
+            "status": "ok",
+            "data": candidate.as_dict(),
+        }
+
+    async def _apply_candidate_patch(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        if not self._special_tool_allowed("apply_candidate_patch"):
+            return self._tool_error(
+                "apply_candidate_patch",
+                "tool_not_allowed",
+                "candidate application is not enabled for this intent or mode",
+            )
+        candidate_id = arguments.get("candidate_id")
+        if not isinstance(candidate_id, str) or not candidate_id:
+            return self._tool_error(
+                "apply_candidate_patch",
+                "invalid_arguments",
+                "candidate_id is required",
+            )
+        candidate = self._candidate_patches.get(candidate_id)
+        if candidate is None:
+            return self._tool_error(
+                "apply_candidate_patch",
+                "not_found",
+                f"unknown candidate patch: {candidate_id}",
+            )
+        if not candidate.ready_to_apply:
+            return self._tool_error(
+                "apply_candidate_patch",
+                "candidate_not_ready",
+                (
+                    f"security={candidate.security.verdict}, validation_ok={candidate.validation.ok}, "
+                    f"validation_skipped={candidate.validation.skipped}"
+                ),
+            )
+
+        active_console = self.console or Console()
+        try:
+            RollbackManager(self.workspace_root).verify_matches(candidate.validation_snapshot)
+        except SnapshotError as exc:
+            return self._tool_error(
+                "apply_candidate_patch",
+                "candidate_stale",
+                f"workspace dependencies changed after validation; delegate and validate again: {exc}",
+            )
+        active_console.print(f"[bold]Subagent security verdict:[/bold] {candidate.security.verdict}")
+        for finding in candidate.security.findings:
+            active_console.print(
+                f"[{finding.severity}] {finding.category}: {finding.description}"
+            )
+        active_console.print("[bold]Final authorization remains with the parent agent and user.[/bold]")
+        try:
+            transaction = await asyncio.to_thread(
+                apply_patch_set,
+                candidate.patch_set,
+                require_confirmation=True,
+                show_diff=True,
+                console=active_console,
+            )
+        except PatchDeclinedError as exc:
+            return self._tool_error("apply_candidate_patch", "user_declined", str(exc))
+        except Exception as exc:
+            return self._tool_error("apply_candidate_patch", "patch_failed", str(exc))
+
+        self.executor.patch_transactions[transaction.id] = transaction
+        return {
+            "ok": True,
+            "tool": "apply_candidate_patch",
+            "status": "ok",
+            "data": {
+                "candidate_id": candidate.id,
+                "transaction_id": transaction.id,
+                "patch_id": candidate.patch_set.id,
+                "paths": candidate.patch_set.paths(),
+                "diff": candidate.patch_set.unified_diff(),
+                "preflight_validation": candidate.validation.model_dump(mode="json"),
+                "security": candidate.security.model_dump(mode="json"),
+            },
+        }
+
+    def _special_tool_allowed(self, name: str) -> bool:
+        if self.subagent_orchestrator is None:
+            return False
+        if self.mode == "readonly" and name != "delegate_analysis":
+            return False
+        active = self.executor.active_tool_names
+        return active is None or name in active
 
     async def _reflect_with_retry(
         self,
@@ -460,6 +672,13 @@ class ReadOnlyAgent(CodingAgent):
 
     async def ask(self, question: str) -> dict[str, Any]:
         return await self.run(question)
+
+
+def _load_subagent_config(workspace_root: Path) -> SubagentsConfig:
+    try:
+        return load_config(workspace_root).subagents
+    except ConfigError:
+        return SubagentsConfig()
 
 
 async def answer_question(

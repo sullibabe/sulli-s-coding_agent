@@ -374,7 +374,7 @@ def _patch_success(agent_result: dict[str, Any]) -> bool:
         if event.get("event") != "tool_finish":
             continue
         detail = event.get("detail") or {}
-        if detail.get("tool") == "apply_patch" and detail.get("ok") is True:
+        if detail.get("tool") in {"apply_patch", "apply_candidate_patch"} and detail.get("ok") is True:
             return True
     return False
 
