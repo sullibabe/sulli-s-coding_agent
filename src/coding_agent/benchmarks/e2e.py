@@ -16,6 +16,12 @@ from ..core.agent_loop import CodingAgent
 from ..core.completion_loop import CompletionPolicy
 from ..core.intent_gateway import IntentGateway
 from ..core.tool_router import ToolRouter
+from .privacy import (
+    BenchmarkPrivacyError,
+    assert_private_paths_absent,
+    discover_private_evaluation_paths,
+    private_copy_ignores,
+)
 
 TaskMode = Literal["readonly", "write"]
 TaskDifficulty = Literal["easy", "medium", "hard"]
@@ -191,8 +197,17 @@ class E2EBenchmarkRunner:
         self.intent_gateway = IntentGateway()
         self.tool_router = ToolRouter()
         self.run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
+        self.private_evaluation_paths = discover_private_evaluation_paths(
+            self.workspace_root,
+            tasks_path=self.tasks_path,
+        )
 
     async def run(self) -> E2EReport:
+        if self.in_place and self.private_evaluation_paths:
+            raise BenchmarkPrivacyError(
+                "--in-place is disabled when private benchmark definitions are inside the workspace; "
+                "use the default staged workspace so the Agent cannot read evaluator data"
+            )
         tasks = load_tasks(self.tasks_path)
         if self.shuffle:
             rng = random.Random(self.seed)
@@ -217,6 +232,8 @@ class E2EBenchmarkRunner:
         task_workspace: Path | None = None
         try:
             task_workspace = self.workspace_root if self.in_place else self._copy_workspace(task.id)
+            if not self.in_place:
+                assert_private_paths_absent(task_workspace, self.private_evaluation_paths)
             self._apply_setup_files(task_workspace, task)
             self._enable_docker_without_prompt(task_workspace)
 
@@ -283,9 +300,21 @@ class E2EBenchmarkRunner:
             self.workspace_root,
             destination,
             symlinks=True,
-            ignore=_copy_ignore,
+            ignore=self._copy_ignore,
         )
         return destination
+
+    def _copy_ignore(self, directory: str, names: list[str]) -> set[str]:
+        ignored = _copy_ignore(directory, names)
+        ignored.update(
+            private_copy_ignores(
+                directory,
+                names,
+                workspace_root=self.workspace_root,
+                private_paths=self.private_evaluation_paths,
+            )
+        )
+        return ignored
 
     def _apply_setup_files(self, workspace: Path, task: E2ETask) -> None:
         for relative_path, content in task.setup_files.items():

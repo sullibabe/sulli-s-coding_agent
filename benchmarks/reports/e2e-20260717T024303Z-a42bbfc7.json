@@ -1,0 +1,1170 @@
+{
+  "run_id": "20260717T024303Z-a42bbfc7",
+  "created_at": "2026-07-17T04:20:28.449582+00:00",
+  "source_workspace": "D:\\agentstudy\\sulli's coding-agent",
+  "tasks_path": "D:\\agentstudy\\sulli's coding-agent\\tests\\coding_cases.json",
+  "seed": 20260618,
+  "shuffle": false,
+  "in_place": false,
+  "keep_workspaces": false,
+  "summary": {
+    "total_tasks": 30,
+    "passed_tasks": 28,
+    "failed_tasks": 2,
+    "task_success_rate": 0.9333,
+    "patch_success_rate": 0.96,
+    "test_pass_rate": 0.92,
+    "avg_tool_calls": 5.4667,
+    "agent_completed_rate": 1.0,
+    "category_success_rate": {
+      "algorithm_bug": 0.75,
+      "async_behavior": 1.0,
+      "atomic_function": 1.0,
+      "boundary_bug": 1.0,
+      "collection_logic": 1.0,
+      "config_fix": 1.0,
+      "context_management": 1.0,
+      "data_processing": 1.0,
+      "multi_file_callchain": 1.0,
+      "readonly_understanding": 1.0,
+      "security_analysis": 1.0,
+      "security_boundary": 1.0,
+      "serialization": 0.0,
+      "subagent_architecture": 1.0,
+      "text_processing": 1.0
+    },
+    "category_avg_tool_calls": {
+      "algorithm_bug": 5.25,
+      "async_behavior": 5,
+      "atomic_function": 5.6,
+      "boundary_bug": 5,
+      "collection_logic": 6,
+      "config_fix": 5,
+      "context_management": 3,
+      "data_processing": 7,
+      "multi_file_callchain": 7.8,
+      "readonly_understanding": 3.5,
+      "security_analysis": 1,
+      "security_boundary": 5,
+      "serialization": 3,
+      "subagent_architecture": 7,
+      "text_processing": 7
+    },
+    "difficulty_success_rate": {
+      "easy": 1.0,
+      "hard": 0.9167,
+      "medium": 0.9167
+    },
+    "difficulty_avg_tool_calls": {
+      "easy": 5.5,
+      "hard": 6.1667,
+      "medium": 4.75
+    }
+  },
+  "results": [
+    {
+      "task_id": "UT-01",
+      "category": "atomic_function",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-01\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.palindrome import is_palindrome; assert is_palindrome('A man, a plan, a canal: Panama!'); assert not is_palindrome('coding agent')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-02",
+      "category": "atomic_function",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-02\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.fibonacci import fibonacci; assert [fibonacci(i) for i in range(8)] == [0,1,1,2,3,5,8,13]; exec('try:\\n fibonacci(-1)\\n raise AssertionError()\\nexcept ValueError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-03",
+      "category": "atomic_function",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-03\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 6,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.text import normalize_whitespace; assert normalize_whitespace('  hello\\t coding\\n agent  ') == 'hello coding agent'\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-04",
+      "category": "atomic_function",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-04\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "list_files",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 6,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.math_utils import safe_divide; assert safe_divide(9,3)==3; assert safe_divide(1,0) is None; exec('try:\\n safe_divide(1,\\\"x\\\")\\n raise AssertionError()\\nexcept TypeError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-05",
+      "category": "atomic_function",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-05\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "delegate_change",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 6,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.collections import unique_preserving_order; assert unique_preserving_order([3,1,3,2,1]) == [3,1,2]; assert unique_preserving_order([[1],[1],[2]]) == [[1],[2]]\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-06",
+      "category": "boundary_bug",
+      "difficulty": "easy",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-06\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.clamp import clamp; assert clamp(-1,0,10)==0; assert clamp(11,0,10)==10; assert clamp(5,0,10)==5; exec('try:\\n clamp(1,2,0)\\n raise AssertionError()\\nexcept ValueError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-07",
+      "category": "boundary_bug",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-07\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 6,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.ports import parse_port; assert parse_port('8080')==8080; assert parse_port(1)==1; assert parse_port(0) is None; assert parse_port(65536) is None; assert parse_port('abc') is None; assert parse_port(None) is None\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-08",
+      "category": "boundary_bug",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-08\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 4,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.chunks import chunked; assert chunked([1,2,3,4,5],2)==[[1,2],[3,4],[5]]; assert chunked([],2)==[]; exec('try:\\n chunked([1],0)\\n raise AssertionError()\\nexcept ValueError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-09",
+      "category": "text_processing",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-09\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "list_files",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 7,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.slug import slugify; assert slugify('  Hello, Coding Agent!  ')=='hello-coding-agent'; assert slugify('A---B___C')=='a-b-c'\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-10",
+      "category": "collection_logic",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-10\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "delegate_change",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 6,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.flatten import flatten_once; assert flatten_once([1,[2,3],(4,5),'ab',[[6]]]) == [1,2,3,4,5,'ab',[6]]\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-11",
+      "category": "config_fix",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-11\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.env_config import parse_bool; assert parse_bool(' YES ') is True; assert parse_bool('off',True) is False; assert parse_bool(None,True) is True; assert parse_bool('unknown',False) is False\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-12",
+      "category": "config_fix",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-12\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.merge_config import deep_merge; a={'db':{'host':'localhost','port':5432},'debug':False}; b={'db':{'port':6432},'debug':True}; r=deep_merge(a,b); assert r=={'db':{'host':'localhost','port':6432},'debug':True}; assert a['db']['port']==5432\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-13",
+      "category": "serialization",
+      "difficulty": "medium",
+      "ok": false,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-13\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": false,
+        "validation_passed": false
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch"
+      ],
+      "tool_call_count": 3,
+      "expect_patch": true,
+      "patch_success": false,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.query import build_query; assert build_query({'b':'hello world','a':[1,2],'skip':None}) == 'a=1&a=2&b=hello+world'\"",
+        "returncode": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    from benchmark_fixtures.query import build_query; assert build_query({'b':'hello world','a':[1,2],'skip':None}) == 'a=1&a=2&b=hello+world'\n                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+        "timed_out": false,
+        "ok": false
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-14",
+      "category": "async_behavior",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-14\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"import asyncio; from benchmark_fixtures.async_map import map_async; ns={}; exec('async def double(x):\\n await asyncio.sleep(0.01 * (3-x))\\n return x*2',{'asyncio':asyncio},ns); assert asyncio.run(map_async(ns['double'],[1,2,3])) == [2,4,6]\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-15",
+      "category": "security_boundary",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-15\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"import tempfile; from pathlib import Path; from benchmark_fixtures.path_guard import safe_relative_path; root=Path(tempfile.gettempdir())/'safe-root'; assert safe_relative_path(root,'a/../b') == (root/'b').resolve(); assert safe_relative_path(root,'../escape') is None; assert safe_relative_path(root,Path(root.anchor)/'outside') is None\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-16",
+      "category": "multi_file_callchain",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-16\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "search_files",
+        "list_files",
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 8,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from decimal import Decimal; from benchmark_fixtures.pricing.models import LineItem; from benchmark_fixtures.pricing.service import total_price; assert total_price([LineItem(2,Decimal('1.10')),LineItem(3,Decimal('0.20'))])==Decimal('2.80')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-17",
+      "category": "multi_file_callchain",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-17\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "search_files",
+        "list_files",
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 9,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.inventory.repository import InventoryRepository; from benchmark_fixtures.inventory.service import InventoryService; r=InventoryRepository({'A':3}); s=InventoryService(r); assert s.reserve('A',2) is True and r.get('A')==1; assert s.reserve('A',2) is False and r.get('A')==1; assert s.reserve('A',0) is False\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-18",
+      "category": "multi_file_callchain",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-18\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "apply_patch",
+        "apply_patch"
+      ],
+      "tool_call_count": 4,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.assignments.parser import parse_assignments; from benchmark_fixtures.assignments.formatter import format_assignments; values=parse_assignments(' b = 2 ; a=hello world '); assert values=={'b':'2','a':'hello world'}; assert format_assignments(values)=='a=hello world;b=2'; exec('try:\\n parse_assignments(\\\"=bad\\\")\\n raise AssertionError()\\nexcept ValueError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-19",
+      "category": "multi_file_callchain",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-19\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "search_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 10,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.auth.models import User; from benchmark_fixtures.auth.policy import has_any_role; u=User(['Viewer','Admin']); assert has_any_role(u,{'admin'}) is True; assert has_any_role(u,{'owner'}) is False; assert has_any_role(u,set()) is False\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-20",
+      "category": "multi_file_callchain",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-20\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 8,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.settings.cli import resolve_settings; cli={'port':9000,'debug':True}; r=resolve_settings({'APP_HOST':'0.0.0.0','APP_PORT':None},cli); assert r=={'host':'0.0.0.0','port':9000,'debug':True}; assert cli=={'port':9000,'debug':True}\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-21",
+      "category": "algorithm_bug",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-21\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.calendar_utils import is_leap_year; assert is_leap_year(2000); assert not is_leap_year(1900); assert is_leap_year(2024); assert not is_leap_year(2023)\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-22",
+      "category": "algorithm_bug",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-22\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 4,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.search import binary_search; assert binary_search([],1)==-1; assert binary_search([1,2,2,2,3],2)==1; assert binary_search([1,3,5],4)==-1\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-23",
+      "category": "algorithm_bug",
+      "difficulty": "hard",
+      "ok": false,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-23\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": false
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 5,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.intervals import merge_intervals; source=[(5,7),(1,2),(2,4),(10,10),(9,9)]; assert merge_intervals(source)==[(1,7),(9,10)]; assert source==[(5,7),(1,2),(2,4),(10,10),(9,9)]\"",
+        "returncode": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    from benchmark_fixtures.intervals import merge_intervals; source=[(5,7),(1,2),(2,4),(10,10),(9,9)]; assert merge_intervals(source)==[(1,7),(9,10)]; assert source==[(5,7),(1,2),(2,4),(10,10),(9,9)]\n                                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+        "timed_out": false,
+        "ok": false
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-24",
+      "category": "algorithm_bug",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-24\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "apply_patch",
+        "apply_patch",
+        "delegate_change",
+        "apply_patch",
+        "read_file",
+        "apply_patch"
+      ],
+      "tool_call_count": 7,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.dependencies import dependency_order; g={'app':{'service'},'service':{'db'},'db':set()}; order=dependency_order(g); assert order.index('db')<order.index('service')<order.index('app'); exec('try:\\n dependency_order({\\\"a\\\":{\\\"b\\\"},\\\"b\\\":{\\\"a\\\"}})\\n raise AssertionError()\\nexcept ValueError:\\n pass')\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-25",
+      "category": "data_processing",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-25\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true
+      },
+      "tool_calls": [
+        "read_file",
+        "search_files",
+        "apply_patch",
+        "list_files",
+        "apply_patch",
+        "apply_patch",
+        "read_file"
+      ],
+      "tool_call_count": 7,
+      "expect_patch": true,
+      "patch_success": true,
+      "validation": {
+        "command": "python -B -c \"from benchmark_fixtures.csv_summary import summarize_csv; text='name,score\\n\\\"Doe, Jane\\\",10\\nBob,20\\n'; assert summarize_csv(text)=={'count':2,'total_score':30}; assert summarize_csv('name,score\\n')=={'count':0,'total_score':0}\"",
+        "returncode": 0,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-26",
+      "category": "readonly_understanding",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-26\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true,
+        "expected_files_mentioned": true,
+        "expected_answer_contains": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 4,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-27",
+      "category": "readonly_understanding",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-27\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true,
+        "expected_files_mentioned": true,
+        "expected_answer_contains": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 3,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-28",
+      "category": "security_analysis",
+      "difficulty": "medium",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-28\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true,
+        "expected_files_mentioned": true,
+        "expected_answer_contains": true
+      },
+      "tool_calls": [
+        "read_file"
+      ],
+      "tool_call_count": 1,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-29",
+      "category": "context_management",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-29\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true,
+        "expected_files_mentioned": true,
+        "expected_answer_contains": true
+      },
+      "tool_calls": [
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 3,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    },
+    {
+      "task_id": "UT-30",
+      "category": "subagent_architecture",
+      "difficulty": "hard",
+      "ok": true,
+      "workspace": "D:\\agentstudy\\sulli's coding-agent\\.agent\\tmp\\benchmark-runs\\20260717T024303Z-a42bbfc7\\UT-30\\workspace",
+      "metrics": {
+        "agent_completed": true,
+        "expected_tools_used": true,
+        "expected_successful_tools_used": true,
+        "expected_failed_tools_used": true,
+        "forbidden_tools_absent": true,
+        "patch_expectation_met": true,
+        "validation_passed": true,
+        "expected_files_mentioned": true,
+        "expected_answer_contains": true
+      },
+      "tool_calls": [
+        "list_files",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "tool_call_count": 7,
+      "expect_patch": false,
+      "patch_success": false,
+      "validation": {
+        "command": null,
+        "returncode": null,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": false,
+        "ok": true
+      },
+      "agent_ok": true,
+      "error": null
+    }
+  ]
+}

@@ -5,6 +5,8 @@ from .orchestrator import (
     SubagentOrchestrator,
     SubagentOrchestratorError,
 )
+from .lifecycle import ActionSubagent, FinalizerSubagent, PlannerSubagent, ReflectorSubagent
+from .gateway import ParentSubagentGateway
 from .schemas import (
     ExplorationResult,
     ImpactAnalysisResult,
@@ -15,6 +17,11 @@ from .schemas import (
 
 __all__ = [
     "CandidatePatch",
+    "ActionSubagent",
+    "FinalizerSubagent",
+    "PlannerSubagent",
+    "ParentSubagentGateway",
+    "ReflectorSubagent",
     "AnalysisBundle",
     "ExplorationResult",
     "ImpactAnalysisResult",

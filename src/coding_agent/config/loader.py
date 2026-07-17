@@ -151,6 +151,27 @@ class ContextConfig(BaseModel):
         return Path(value)
 
 
+class ImprovementConfig(BaseModel):
+    """Policy for offline, approval-gated Agent self-improvement."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    auto_collect: bool = True
+    data_dir: Path = Path(".agent/self-improvement")
+    min_valid_failures: int = Field(default=10, ge=1, le=10_000)
+    min_repeated_failures: int = Field(default=3, ge=2, le=100)
+    max_events_per_cycle: int = Field(default=100, ge=1, le=10_000)
+    idle_seconds: float = Field(default=600.0, ge=0.0, le=86_400.0)
+    max_proposals_per_cycle: int = Field(default=1, ge=1, le=5)
+    validation_timeout_seconds: float = Field(default=600.0, ge=10.0, le=3_600.0)
+
+    @field_validator("data_dir", mode="before")
+    @classmethod
+    def normalize_data_dir(cls, value: str | Path) -> Path:
+        return Path(value)
+
+
 class WorkspaceConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -175,6 +196,7 @@ class AgentConfig(BaseModel):
     subagents: SubagentsConfig = Field(default_factory=SubagentsConfig)
     intent: IntentConfig = Field(default_factory=IntentConfig)
     context: ContextConfig = Field(default_factory=ContextConfig)
+    improvement: ImprovementConfig = Field(default_factory=ImprovementConfig)
 
     @classmethod
     def default(cls, workspace_root: Path, database_url: str | None = None) -> "AgentConfig":
@@ -187,6 +209,7 @@ class AgentConfig(BaseModel):
             subagents=SubagentsConfig(),
             intent=IntentConfig(),
             context=ContextConfig(),
+            improvement=ImprovementConfig(),
         )
 
 
@@ -240,6 +263,7 @@ def render_toml(config: AgentConfig) -> str:
     subagents = payload["subagents"]
     intent = payload["intent"]
     context = payload["context"]
+    improvement = payload["improvement"]
 
     lines = [
         "[workspace]",

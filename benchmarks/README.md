@@ -15,7 +15,11 @@
 python -m coding_agent bench e2e --tasks benchmarks/validation_core.jsonl --seed 20260618 --report-dir benchmarks/reports
 python -m coding_agent bench e2e --tasks benchmarks/validation_security.jsonl --seed 20260618 --report-dir benchmarks/reports
 python -m coding_agent bench e2e --tasks benchmarks/validation_github_startup.jsonl --seed 20260618 --report-dir benchmarks/reports
+python -m coding_agent bench e2e --tasks tests/coding_cases.json --seed 20260618 --report-dir benchmarks/reports
+python -m coding_agent bench e2e --tasks tests/deploy_cases.json --seed 20260618 --report-dir benchmarks/reports
 ```
+
+tests/coding_cases.json 和 tests/deploy_cases.json 使用 JSONL 内容，文件扩展名保留为 .json。Runner 默认把任务复制到隔离 workspace，并排除任务定义、评分字段、历史报告和 gold_answers/。不要对私有评测使用 --in-place。
 
 ## 指标解释
 
