@@ -200,6 +200,45 @@ agent init --database-url "postgresql+asyncpg://postgres:postgres@localhost:5432
 - `agent init` 会创建 `.agent/`、写入配置、检查数据库连接、创建基础表，并登记当前 workspace。
 - `agent status` 会读取配置、检查数据库连接，并输出 workspace、配置文件、数据库状态等信息。
 
+## 受控自我改进
+
+自我改进是离线控制面，不是用户请求中的后台写代码线程。在线对话和 E2E 仅把失败指标、错误码和截断证据写入 `.agent/self-improvement/`，不保存 gold answer 或私有验证器内容。
+
+```text
+用户任务 / E2E 失败
+  -> FailureCollector 结构化归因
+  -> 排除 Docker、网络、限流、用户拒绝等环境失败
+  -> 按 reason + component 聚类
+  -> daily: 只分析
+  -> weekly: SubagentOrchestrator 生成候选 diff
+  -> 临时 workspace + Docker 预验证
+  -> compileall + 单测 + 确定性 Benchmark 回归验证
+  -> AWAITING_APPROVAL
+  -> 用户显式 agent improve apply
+  -> 哈希冲突复检 + 展示 diff + 再次确认
+  -> 真实 workspace
+```
+
+常用命令：
+
+```powershell
+python -m coding_agent improve status
+python -m coding_agent improve cycle --profile daily
+python -m coding_agent improve cycle --profile weekly
+python -m coding_agent improve show <proposal-id>
+python -m coding_agent improve apply <proposal-id>
+python -m coding_agent improve reject <proposal-id> --reason "原因"
+```
+
+`daily` 默认只聚类，不调用改进 LLM；`weekly` 只有在有效失败总数和同类重复数达到配置阈值后才生成一个候选。候选禁止修改 `tests/`、`benchmarks/`、私有评测隔离、安全命令策略、文件边界和 Patch 原子回滚模块。自动周期永远没有发布权限。
+
+Windows 定时任务安装脚本不会被项目启动自动执行，需要操作者显式运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_improvement_schedule.ps1
+```
+
+计划任务会调用 `scripts/run_improvement.ps1`，每日执行分析、每周尝试生成候选。跨进程文件锁避免重复周期，前台 Agent activity marker 会让周期在活跃窗口内跳过。
 ## Subagent 执行边界
 
 ```text

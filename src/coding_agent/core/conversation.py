@@ -4,11 +4,15 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal
+from uuid import uuid4
 
 from rich.console import Console
 
 from ..config.loader import AgentConfig, ConfigError, ContextConfig, IntentConfig, load_config
 from ..models.qwen import QwenClient
+from ..improvement.collector import FailureCollector
+from ..improvement.locking import user_run_activity
+from ..improvement.store import ImprovementStore
 from .agent_loop import AgentEvent, CodingAgent
 from .completion_loop import CompletionPolicy
 from .context_manager import ContextManager
@@ -190,14 +194,40 @@ class ConversationalCodingAgent:
     ) -> ConversationResult:
         tool_profile = self.tool_router.select(intent)
         contextual_request = self._build_contextual_request(message, approved_plan=plan)
-        agent_result = await self._get_agent().run(
-            contextual_request,
-            tool_profile=tool_profile,
-            completion_policy=self.completion_policy,
-        )
+        request_id = str(uuid4())
+        improvement_store = self._improvement_store()
+        if improvement_store is None:
+            agent_result = await self._get_agent().run(
+                contextual_request,
+                tool_profile=tool_profile,
+                completion_policy=self.completion_policy,
+            )
+        else:
+            # A filesystem activity marker keeps scheduled improvement cycles
+            # from competing with a foreground user request in another process.
+            with user_run_activity(improvement_store):
+                agent_result = await self._get_agent().run(
+                    contextual_request,
+                    tool_profile=tool_profile,
+                    completion_policy=self.completion_policy,
+                )
+            if self._config is not None and self._config.improvement.auto_collect:
+                try:
+                    FailureCollector(str(self.workspace_root), store=improvement_store).collect_runtime_result(
+                        agent_result,
+                        request_id=request_id,
+                        intent=intent.intent,
+                    )
+                except Exception:
+                    logger.exception("failed to persist runtime improvement evidence")
         answer = str(agent_result.get("answer") or "").strip()
         await self._record_exchange(displayed_user_message or message, answer, intent=intent)
         return self._result(answer, agent_result, intent)
+
+    def _improvement_store(self) -> ImprovementStore | None:
+        if self._config is None or not self._config.improvement.enabled:
+            return None
+        return ImprovementStore(self.workspace_root, self._config.improvement.data_dir)
 
     def _result(self, answer: str, agent_result: dict[str, Any], intent: IntentDecision) -> ConversationResult:
         return ConversationResult(

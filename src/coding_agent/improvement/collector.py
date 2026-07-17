@@ -118,11 +118,12 @@ class FailureCollector:
         max_steps = False
         for item in logs if isinstance(logs, list) else []:
             event_name = str(item.get("event") or item.get("type") or "")
+            detail = item.get("detail") if isinstance(item.get("detail"), dict) else item
             if event_name == "max_steps_reached":
                 max_steps = True
-            if event_name == "tool_finish" and item.get("ok") is False:
-                failed_tools.append(str(item.get("tool") or item.get("name") or "unknown"))
-                messages.append(_bounded_text(item.get("error") or item.get("message")))
+            if event_name == "tool_finish" and detail.get("ok") is False:
+                failed_tools.append(str(detail.get("tool") or detail.get("name") or "unknown"))
+                messages.append(_bounded_text(detail.get("error") or detail.get("message")))
 
         reasons: list[str] = []
         if result.get("ok") is False:

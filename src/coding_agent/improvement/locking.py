@@ -61,9 +61,10 @@ def user_run_activity(store: ImprovementStore, *, kind: str = "conversation") ->
 
     activity_id = str(uuid4())
     path = store.activity_dir / f"{activity_id}.json"
+    started_at = datetime.now(UTC).isoformat()
     path.write_text(
         json.dumps(
-            {"id": activity_id, "kind": kind, "pid": os.getpid(), "started_at": datetime.now(UTC).isoformat()},
+            {"id": activity_id, "kind": kind, "pid": os.getpid(), "started_at": started_at, "status": "active"},
             ensure_ascii=False,
         ),
         encoding="utf-8",
@@ -71,7 +72,22 @@ def user_run_activity(store: ImprovementStore, *, kind: str = "conversation") ->
     try:
         yield activity_id
     finally:
-        path.unlink(missing_ok=True)
+        # Keep a small completion marker so the configured idle window starts
+        # after the foreground request finishes, not when it starts.
+        path.write_text(
+            json.dumps(
+                {
+                    "id": activity_id,
+                    "kind": kind,
+                    "pid": os.getpid(),
+                    "started_at": started_at,
+                    "finished_at": datetime.now(UTC).isoformat(),
+                    "status": "completed",
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
 
 
 def has_recent_user_activity(store: ImprovementStore, *, idle_seconds: float) -> bool:
@@ -90,7 +106,11 @@ def has_recent_user_activity(store: ImprovementStore, *, idle_seconds: float) ->
         if age > 6 * 3600:
             path.unlink(missing_ok=True)
             continue
-        if age < idle_seconds:
+        try:
+            status = json.loads(path.read_text(encoding="utf-8")).get("status")
+        except (OSError, ValueError):
+            status = "active"
+        if status == "active" or age < idle_seconds:
             return True
     return False
 

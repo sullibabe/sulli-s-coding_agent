@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import random
 import shutil
 import subprocess
@@ -12,7 +13,10 @@ from statistics import mean
 from typing import Any, Literal
 from uuid import uuid4
 
+from ..config.loader import ConfigError, load_config
 from ..core.agent_loop import CodingAgent
+from ..improvement.collector import FailureCollector
+from ..improvement.store import ImprovementStore
 from ..core.completion_loop import CompletionPolicy
 from ..core.intent_gateway import IntentGateway
 from ..core.tool_router import ToolRouter
@@ -22,6 +26,8 @@ from .privacy import (
     discover_private_evaluation_paths,
     private_copy_ignores,
 )
+
+logger = logging.getLogger(__name__)
 
 TaskMode = Literal["readonly", "write"]
 TaskDifficulty = Literal["easy", "medium", "hard"]
@@ -215,7 +221,7 @@ class E2EBenchmarkRunner:
         results: list[E2ETaskResult] = []
         for task in tasks:
             results.append(await self._run_task(task))
-        return E2EReport(
+        report = E2EReport(
             run_id=self.run_id,
             created_at=datetime.now(UTC).isoformat(),
             source_workspace=str(self.workspace_root),
@@ -227,6 +233,22 @@ class E2EBenchmarkRunner:
             results=tuple(results),
             summary=_summarize_e2e(results),
         )
+        self._collect_improvement_failures(report)
+        return report
+
+    def _collect_improvement_failures(self, report: E2EReport) -> None:
+        try:
+            config = load_config(self.workspace_root)
+            if not config.improvement.enabled or not config.improvement.auto_collect:
+                return
+            store = ImprovementStore(self.workspace_root, config.improvement.data_dir)
+            FailureCollector(str(self.workspace_root), store=store).collect_e2e_report(report.as_dict())
+        except ConfigError:
+            return
+        except Exception:
+            # Benchmark scoring remains valid if optional evidence persistence
+            # fails because of disk permissions or a corrupt record.
+            logger.exception("failed to persist E2E improvement evidence")
 
     async def _run_task(self, task: E2ETask) -> E2ETaskResult:
         task_workspace: Path | None = None

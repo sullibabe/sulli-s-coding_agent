@@ -321,6 +321,17 @@ def render_toml(config: AgentConfig) -> str:
         f'tool_results_dir = "{_toml_escape(context["tool_results_dir"])}"',
         f"recent_tool_results_to_keep = {context['recent_tool_results_to_keep']}",
         "",
+        "[improvement]",
+        f"enabled = {_toml_bool(improvement['enabled'])}",
+        f"auto_collect = {_toml_bool(improvement['auto_collect'])}",
+        f'data_dir = "{_toml_escape(improvement["data_dir"])}"',
+        f"min_valid_failures = {improvement['min_valid_failures']}",
+        f"min_repeated_failures = {improvement['min_repeated_failures']}",
+        f"max_events_per_cycle = {improvement['max_events_per_cycle']}",
+        f"idle_seconds = {improvement['idle_seconds']}",
+        f"max_proposals_per_cycle = {improvement['max_proposals_per_cycle']}",
+        f"validation_timeout_seconds = {improvement['validation_timeout_seconds']}",
+        "",
     ]
 
     for name, server in sorted(mcp["servers"].items()):

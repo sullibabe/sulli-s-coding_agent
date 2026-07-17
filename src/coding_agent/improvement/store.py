@@ -44,6 +44,13 @@ class ImprovementStore:
     def list_failures(self) -> list[FailureEvent]:
         return self._load_many(self.failures_dir, FailureEvent)
 
+    def update_failure(self, event: FailureEvent) -> Path:
+        matches = list(self.failures_dir.glob(f"*-{event.id}.json"))
+        if not matches:
+            return self.save_failure(event)
+        self._write_model(matches[0], event)
+        return matches[0]
+
     def save_proposal(self, proposal: ImprovementProposal) -> Path:
         path = self.proposals_dir / f"{proposal.id}.json"
         self._write_model(path, proposal)
