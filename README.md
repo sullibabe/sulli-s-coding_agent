@@ -184,7 +184,7 @@ agent init --database-url "postgresql+asyncpg://postgres:postgres@localhost:5432
 
 - CLI 使用 Typer 暴露 `agent init` 和 `agent status`，命令内部通过 `asyncio.run()` 调用异步实现。
 - 对话入口使用 `agent chat`。每轮消息写入 PostgreSQL；累计上下文超过 256K token 后由轻量模型生成结构化摘要，同时保留最近 3 轮原文。
-- `IntentGateway` 使用 `qwen3.6-flash` 结合最近 3 轮对话输出结构化意图；模型异常或响应不合法时降级到确定性规则。风险等级、计划门禁和允许模式由本地策略决定，不交给模型授权。
+- `IntentGateway` 使用四层本地优先级联：确定性硬规则 -> FastText 风格子词 embedding 向量索引 -> 本地子词线性分类器 -> `qwen2.5-7b-instruct` 长尾解析。只有前三级低置信时才调用 LLM；风险等级、计划门禁、允许模式和工具权限始终由本地策略决定。
 - 配置由 pydantic v2 模型校验，`.agent/config.toml` 只负责持久化，业务代码始终使用强类型配置对象。
 - 数据库层使用 SQLAlchemy 2.x async engine 和 async sessionmaker，驱动 URL 强制要求 `postgresql+asyncpg://`。
 - 文件工具统一经过 `FilesystemGuard`，只允许访问 workspace 内路径，并支持 `.env`、私钥等 deny patterns。

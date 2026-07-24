@@ -61,7 +61,7 @@ class FakeSummarizer:
 
 
 class IntentGatewayTests(unittest.IsolatedAsyncioTestCase):
-    async def test_llm_classifies_negated_change_as_readonly_and_local_policy_sets_permissions(self) -> None:
+    async def test_long_tail_llm_parses_intent_and_local_policy_sets_permissions(self) -> None:
         qwen = FakeQwen(
             json.dumps(
                 {
@@ -74,10 +74,10 @@ class IntentGatewayTests(unittest.IsolatedAsyncioTestCase):
                 }
             )
         )
-        gateway = IntentGateway(qwen)  # type: ignore[arg-type]
+        gateway = IntentGateway(qwen, vector_threshold=1.0, classifier_min_similarity=1.0)  # type: ignore[arg-type]
 
         decision = await gateway.analyze_async(
-            "先不要修改，分析一下实现方案",
+            "结合前文语境判断这个边界情形应当采用哪类操作",
             recent_messages=[{"role": "user", "content": "我们在讨论 executor.py"}],
         )
 
@@ -105,7 +105,9 @@ class IntentGatewayTests(unittest.IsolatedAsyncioTestCase):
                 }
             )
         )
-        decision = await IntentGateway(qwen).analyze_async("Only analyze this project")  # type: ignore[arg-type]
+        decision = await IntentGateway(qwen, vector_threshold=1.0, classifier_min_similarity=1.0).analyze_async(
+            "Resolve the ambiguous operation from prior context"
+        )  # type: ignore[arg-type]
         self.assertEqual(decision.intent, "read_only_analysis")
         self.assertEqual(decision.source, "llm")
 

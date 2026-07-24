@@ -114,12 +114,20 @@ class ConversationalCodingAgent:
                 # Read-only/offline commands can still use the deterministic intent fallback.
                 self.qwen = None
         if self.intent_gateway is None:
+            examples_path = self._intent_config.examples_path
+            if not examples_path.is_absolute():
+                examples_path = self.workspace_root / examples_path
             self.intent_gateway = IntentGateway(
                 self.qwen,
                 model=self._intent_config.model,
                 timeout_seconds=self._intent_config.timeout_seconds,
                 enabled=self._intent_config.enabled,
                 fallback_to_rules=self._intent_config.fallback_to_rules,
+                vector_threshold=self._intent_config.vector_threshold,
+                classifier_min_similarity=self._intent_config.classifier_min_similarity,
+                classifier_confidence_threshold=self._intent_config.classifier_confidence_threshold,
+                embedding_dimensions=self._intent_config.embedding_dimensions,
+                examples_path=examples_path,
             )
         if self.qwen is not None:
             summary_client = self.qwen.for_model(self._context_config.summary_model)

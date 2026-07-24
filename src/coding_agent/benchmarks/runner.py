@@ -112,7 +112,10 @@ class BenchmarkRunner:
                     actual={
                         "intent": intent.intent,
                         "confidence": intent.confidence,
-                        "risk_level": intent.risk_level,
+"risk_level": intent.risk_level,
+                        "source": intent.source,
+                        "latency_ms": intent.latency_ms,
+                        "slots": dict(intent.slots),
                         "profile": profile.name,
                         "tools": list(profile.tools),
                         "mcp_servers": list(profile.mcp_servers),

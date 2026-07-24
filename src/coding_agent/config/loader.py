@@ -121,16 +121,33 @@ class SubagentsConfig(BaseModel):
 
 
 class IntentConfig(BaseModel):
-    """Settings for the inexpensive LLM request classifier."""
+    """Settings for the four-layer local-first intent cascade."""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
-    model: str = "qwen3.6-flash"
+    model: str = "qwen2.5-7b-instruct"
     timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
     fallback_to_rules: bool = True
     history_turns: int = Field(default=3, ge=0, le=20)
+    vector_threshold: float = Field(default=0.92, ge=0.0, le=1.0)
+    classifier_min_similarity: float = Field(default=0.70, ge=0.0, le=1.0)
+    classifier_confidence_threshold: float = Field(default=0.60, ge=0.0, le=1.0)
+    embedding_dimensions: int = Field(default=1024, ge=128, le=16_384)
+    examples_path: Path = Path(".agent/intent-examples.jsonl")
 
+    @field_validator("examples_path", mode="before")
+    @classmethod
+    def normalize_examples_path(cls, value: str | Path) -> Path:
+        return Path(value)
+
+    @field_validator("classifier_min_similarity")
+    @classmethod
+    def validate_classifier_threshold(cls, value: float, info: Any) -> float:
+        vector_threshold = info.data.get("vector_threshold")
+        if vector_threshold is not None and value > vector_threshold:
+            raise ValueError("classifier_min_similarity must not exceed vector_threshold")
+        return value
 
 class ContextConfig(BaseModel):
     """Conversation and tool-artifact context policy."""
@@ -310,7 +327,12 @@ def render_toml(config: AgentConfig) -> str:
         f'model = "{_toml_escape(intent["model"])}"',
         f"timeout_seconds = {intent['timeout_seconds']}",
         f"fallback_to_rules = {_toml_bool(intent['fallback_to_rules'])}",
-        f"history_turns = {intent['history_turns']}",
+f"history_turns = {intent['history_turns']}",
+        f"vector_threshold = {intent['vector_threshold']}",
+        f"classifier_min_similarity = {intent['classifier_min_similarity']}",
+        f"classifier_confidence_threshold = {intent['classifier_confidence_threshold']}",
+        f"embedding_dimensions = {intent['embedding_dimensions']}",
+        f'examples_path = "{_toml_escape(intent["examples_path"])}"',
         "",
         "[context]",
         f"max_context_tokens = {context['max_context_tokens']}",
