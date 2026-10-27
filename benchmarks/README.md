@@ -29,9 +29,3 @@ tests/coding_cases.json 和 tests/deploy_cases.json 使用 JSONL 内容，文件
 - `agent_completed_rate`：Agent loop 是否正常完成，不代表任务一定做对。
 - `avg_tool_calls`：平均工具调用次数，可反映任务完成效率。
 
-## 简历口径建议
-
-写简历时不要只写最高分，建议同时写明数据集规模和类别，例如：
-
-> 构建 E2E Benchmark 体系，覆盖核心修复、安全拦截与 GitHub 项目准备 3 类验证集，通过固定随机种子和 JSON 报告沉淀任务成功率、补丁成功率、测试通过率与平均工具调用次数。
-
